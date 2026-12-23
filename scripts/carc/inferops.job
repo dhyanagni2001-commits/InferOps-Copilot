@@ -37,7 +37,9 @@ export MAX_CONCURRENT_REQUESTS=1 LLM_TIMEOUT_SECONDS=${LLM_TIMEOUT_SECONDS:-180}
 pids=()
 trap 'kill "${pids[@]}" 2>/dev/null || true' EXIT
 llm_log=$CARC_DATA/llama-server.log
-apptainer exec --bind "$CARC_DATA" "$LLAMA_SIF" /app/llama-server --model "$MODEL_FILE" \
+# --cleanenv keeps library paths set by cluster modules out of the container.
+apptainer exec --cleanenv --env LD_LIBRARY_PATH=/app --pwd /app --bind "$CARC_DATA" "$LLAMA_SIF" \
+  /app/llama-server --model "$MODEL_FILE" \
   --alias Qwen/Qwen2.5-1.5B-Instruct --ctx-size 8192 --parallel 1 --threads "${SLURM_CPUS_PER_TASK:-4}" \
   --host 127.0.0.1 --port "$llm_port" --no-ui > "$llm_log" 2>&1 &
 pids+=($!)
