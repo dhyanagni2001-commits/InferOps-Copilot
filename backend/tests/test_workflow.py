@@ -89,6 +89,16 @@ async def test_unusable_model_output_is_dropped(content):
     assert any("InvalidModelOutput" in item for item in result.diagnosis.limitations)
 
 
+@pytest.mark.parametrize("text, expected", [
+    ("One. Two. Three. Four. Five.", "One. Two. Three. Four."),
+    ("One. Two. Cut off in the mid", "One. Two."),
+    ("No punctuation at all", "No punctuation at all"),
+])
+async def test_rambling_explanations_are_shortened(text, expected):
+    result = await run_with_model(llm(answer(["status-1"], text)))
+    assert result.diagnosis.explanation == expected
+
+
 async def test_model_outage_keeps_the_diagnosis():
     result = await run_with_model(llm("", status=503))
     assert result.diagnosis.cause == "oom_killed" and result.diagnosis.explanation is None

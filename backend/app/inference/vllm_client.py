@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from typing import Any
 
 import httpx
@@ -12,10 +13,12 @@ from app.config import settings
 
 logger = logging.getLogger(__name__)
 
+MAX_SENTENCES = 4
 EXPLANATION_SCHEMA = {
     "type": "object",
     "properties": {
-        "explanation": {"type": "string"},
+        # Small models can repeat themselves; the limit makes them close the JSON before the token limit.
+        "explanation": {"type": "string", "maxLength": 800},
         "evidence_ids": {"type": "array", "items": {"type": "string"}},
     },
     "required": ["explanation", "evidence_ids"],
@@ -66,4 +69,12 @@ def validate_explanation(result: Any, valid_ids: set[str]) -> dict[str, Any]:
         raise InvalidModelOutput(f"model cited unknown evidence: {sorted(unknown)}")
     if not cited and valid_ids:
         raise InvalidModelOutput("model cited no evidence")
-    return {"explanation": explanation.strip(), "evidence_ids": cited}
+    return {"explanation": _shorten(explanation.strip()), "evidence_ids": cited}
+
+
+def _shorten(text: str) -> str:
+    """Keep the first few sentences, dropping one that was cut off by the length limit."""
+    sentences = re.split(r"(?<=[.!?])\s+", text)
+    if len(sentences) > 1 and sentences[-1][-1] not in ".!?\"'":
+        sentences.pop()
+    return " ".join(sentences[:MAX_SENTENCES])
