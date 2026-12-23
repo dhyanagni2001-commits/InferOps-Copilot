@@ -7,6 +7,7 @@ Cases in `evaluation/datasets/cases.jsonl` target the controlled scenarios in `s
 | Metric | Definition |
 |---|---|
 | `cause_accuracy` | Diagnosis `cause` equals the expected cause |
+| `confidence_match` | Confidence equals the expected level, for cases that define one. The ambiguous incident must be `low` |
 | `keyword_recall` | Fraction of expected keywords present in the summary |
 | `citation_validity` | Every cited ID resolves to a returned record without an error |
 | `grounded` | A failure diagnosis cites at least one Kubernetes record, not only documentation |

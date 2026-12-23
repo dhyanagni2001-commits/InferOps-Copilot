@@ -48,8 +48,9 @@ flowchart LR
 | Service problems | The Service uses the wrong port or matches no pods |
 | No pods | The app is scaled to zero, or a quota blocks new pods |
 | Healthy | Nothing is wrong |
+| Killed, reason unclear | Something killed the app, but the evidence does not show what |
 
-If the evidence is unclear, it says so instead of guessing.
+If the evidence is unclear, it says so instead of guessing. It lists the possible causes, the evidence for and against each, and what to check next. [See a worked example](docs/ambiguous-incident.md) where the obvious answer, out of memory, is wrong.
 
 ## What I built
 
@@ -59,17 +60,17 @@ If the evidence is unclear, it says so instead of guessing.
 - **AI explanations**: optional, using a small open model (Qwen2.5-1.5B) served by llama.cpp on a CPU or vLLM on a GPU.
 - **USC CARC setup**: one Slurm job that runs everything on a CPU node.
 - **Kubernetes deployment**: read-only permissions, network rules, and setups for a local (kind) or GPU cluster.
-- **Test scenarios**: 13 intentionally broken or healthy apps used to check the answers.
+- **Test scenarios**: 14 intentionally broken or healthy apps used to check the answers.
 - **Automated checks**: GitHub Actions runs the backend, browser, real-cluster, and real AI model tests.
 
 ## Results
 
 | Check | Result |
 |---|---|
-| Correct cause on a real test cluster | 14 of 14 cases |
+| Correct cause on a real test cluster | 15 of 15 cases |
 | Right guide ranked first, simple search | 59% of 32 questions |
 | Right guide ranked first, Triton embeddings | 91% of 32 questions |
-| AI explanation accepted (real model, 4 CPUs) | 12 of 12 failures, about 5 seconds each |
+| AI explanation accepted (real model, 4 CPUs) | 12 of 12 settled failures, about 5 seconds each |
 | Typical answer time on the test cluster, without AI | about 0.1 seconds |
 
 The cluster and AI checks ran on GitHub Actions on 2026-12-23; the search results are from 2026-10-15. Details are in the [technical report](docs/technical-report.md).
@@ -109,13 +110,13 @@ make test-ui    # browser tests (first time: cd frontend && npx playwright insta
 | `evaluation/` | Accuracy and speed measurements |
 | `deploy/` | Docker and Kubernetes files |
 | `scripts/` | Helper scripts |
-| `docs/` | [Architecture](docs/architecture.md), [setup](docs/local-setup.md), [CARC](docs/carc.md), [evaluation](docs/evaluation-methodology.md), [demo script](docs/demo-script.md) |
+| `docs/` | [Architecture](docs/architecture.md), [setup](docs/local-setup.md), [CARC](docs/carc.md), [ambiguous incident](docs/ambiguous-incident.md), [evaluation](docs/evaluation-methodology.md), [demo script](docs/demo-script.md) |
 
 ## Limits
 
 - It only recognizes the problems listed above.
 - Everyone shares one access token, so it suits a single team.
-- Demo mode only knows the 13 recorded examples.
+- Demo mode only knows the 14 recorded examples.
 - The AI model is small, so its wording can be clumsy. Trust the cause and evidence first.
 
 ## License

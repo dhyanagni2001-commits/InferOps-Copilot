@@ -83,7 +83,7 @@ In cluster mode, latency is dominated by 4–5 sequential `kubectl` subprocesses
 
 Both ran on GitHub Actions x86-64 runners.
 
-**Live kind cluster** (`kind-e2e-ci.json`): 13 scenarios plus a nonexistent workload. Cause accuracy, keyword recall, citation validity, and grounding are all 1.0 over 14 cases; mean latency is 132 ms. The first run scored 0.929 on keyword recall because the two crash-loop cases had no logs. The collector always asked for `--previous` logs, but once a container has stopped, the failed run is the current one and Kubernetes has usually deleted the one before. It now reads the run that failed and falls back to the other.
+**Live kind cluster** (`kind-e2e-ci.json`): 14 scenarios plus a nonexistent workload. Cause accuracy, confidence match, keyword recall, citation validity, and grounding are all 1.0 over 15 cases; mean latency is 157 ms. The first run scored 0.929 on keyword recall because the two crash-loop cases had no logs. The collector always asked for `--previous` logs, but once a container has stopped, the failed run is the current one and Kubernetes has usually deleted the one before. It now reads the run that failed and falls back to the other.
 
 **Real AI model on CPU** (`carc-cpu-ci.json`): Qwen2.5-1.5B-Instruct Q4_K_M, llama.cpp b13642 in Apptainer, 4 threads, demo recordings, started by the CARC scripts.
 
@@ -99,6 +99,8 @@ Keyword recall was 0.962: the init-container recording used in that run had no l
 
 1. The model used to replace the summary and actions. It described a healthy app as OOMKilled and gave unrelated advice. It now only adds a separate explanation, sees only the evidence behind the finding, and is not asked about healthy or undetermined workloads.
 2. It sometimes repeated itself until the token limit, leaving broken JSON. The schema now caps the length, and only complete sentences are kept.
+
+**Ambiguous kill.** On the recording of `ambiguous-kill`, the earlier rules answered `oom_killed` with medium confidence, although memory was not the cause. The current rules answer `unexplained_kill` with low confidence and list competing causes. See [the write-up](ambiguous-incident.md). This scenario was added after the CPU model run above.
 
 ## 6. Not yet measured
 
