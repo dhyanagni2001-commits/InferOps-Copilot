@@ -16,6 +16,8 @@ import httpx
 from evaluation.metrics import average, latency_summary, score_case
 from evaluation.sse import completed_result
 
+METRICS = ("cause_accuracy", "confidence_match", "keyword_recall", "citation_validity", "grounded")
+
 
 def git_revision() -> str:
     result = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True)
@@ -42,7 +44,7 @@ def run(base_url: str, token: str, dataset: str, timeout: float) -> dict:
         "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"), "git_revision": git_revision(),
         "host": platform.platform(), "backend": config, "cases": len(rows),
         "explanations": sum(row["explanation"] is not None for row in rows),
-        "metrics": average([{key: row[key] for key in ("cause_accuracy", "confidence_match", "keyword_recall", "citation_validity", "grounded")} for row in rows]),
+        "metrics": average([{key: row[key] for key in METRICS} for row in rows]),
         "latency": latency_summary(durations), "results": rows,
     }
 

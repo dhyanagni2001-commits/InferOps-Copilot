@@ -145,7 +145,8 @@ def _kill_hypotheses(facts: Facts, container: dict[str, Any], last_line: str) ->
         ),
         Hypothesis(
             name="Killed from inside the container", verdict="possible",
-            supports=["A launcher or supervisor that kills its worker can exit with code 137."] + ([f"The log says: \"{last_line}\""] if last_line else []),
+            supports=["A launcher or supervisor that kills its worker can exit with code 137."]
+                     + ([f"The log says: \"{last_line}\""] if last_line else []),
             against=[],
             check="Check the start command and any process manager for timeouts or kill signals.",
         ),

@@ -44,6 +44,7 @@ The evidence needed for these failure classes is always the same small set, so l
 | kubectl error or timeout on one call | That evidence record carries `error`; other evidence and rules continue |
 | Workload or its pods cannot be read | `evidence_unavailable` with the API error; never reported as "no pods" |
 | kubectl output too large or not valid JSON | Treated as an error, not as an empty result |
+| Evidence fits several causes | `unexplained_kill` with low confidence, competing causes, and a check for each ([example](ambiguous-incident.md)); the AI model is not asked |
 | Previous logs unavailable | One retry, then a logs error; the crash-loop summary says the logs could not be retrieved |
 | Retrieval, Triton, or Qdrant down | Diagnosis returned without docs, plus a limitation |
 | AI model down, slow, or invalid output | Diagnosis returned without an explanation, plus a limitation |
