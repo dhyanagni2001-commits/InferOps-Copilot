@@ -10,11 +10,11 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-from app.schemas import Evidence
+from app.schemas import Evidence, Hypothesis
 
 IMAGE_REASONS = {"ErrImagePull", "ImagePullBackOff", "InvalidImageName", "ErrImageNeverPull"}
 CONFIG_REASONS = {"CreateContainerConfigError", "CreateContainerError"}
-SUBSUMES_CRASH_LOOP = {"oom_killed", "liveness_probe_failure"}
+SUBSUMES_CRASH_LOOP = {"oom_killed", "liveness_probe_failure", "unexplained_kill"}
 
 
 @dataclass
@@ -25,6 +25,7 @@ class Finding:
     evidence_ids: list[str]
     actions: list[str]
     commands: list[str] = field(default_factory=list)
+    hypotheses: list[Hypothesis] = field(default_factory=list)
 
 
 @dataclass
@@ -97,22 +98,58 @@ def _oom(facts: Facts) -> Optional[Finding]:
                  "Watch restartCount and lastState after the change to confirm the fix."],
                 [facts.describe(), f"kubectl top pod {facts.pod['name']} -n {facts.namespace} --containers"],
             )
-    # Some runtimes report an OOM kill as reason=Error with exit code 137 (SIGKILL).
+    return None
+
+
+def _unexplained_kill(facts: Facts) -> Optional[Finding]:
+    """Exit code 137 only says that something sent SIGKILL. Name a killer only when the evidence does."""
     if _restart_probe_events(facts):
         return None
     for container in facts.containers:
-        limit = container["resources"].get("limits", {}).get("memory")
-        if limit and 137 in (container["exit_code"], container["last_exit_code"]):
-            return Finding(
-                "oom_killed",
-                f"Container '{container['name']}' was killed with SIGKILL (exit code 137) under a {limit} memory limit, "
-                "which most likely means it exceeded that limit.",
-                "medium", facts.ids(facts.status),
-                ["Confirm with the container's lastState and node kernel logs.",
-                 f"Measure peak memory and raise the {limit} limit or reduce memory use."],
-                [facts.describe()],
-            )
+        if "OOMKilled" in (container["reason"], container["last_reason"]):
+            continue
+        if 137 not in (container["exit_code"], container["last_exit_code"]):
+            continue
+        logs = next((item for item in facts.logs if item.data.get("container") == container["name"]), None)
+        last_line = (logs.data.get("errors") or logs.data.get("lines") or [""])[-1].strip() if logs else ""
+        quote = f" Last log line: \"{last_line}\"" if last_line else ""
+        return Finding(
+            "unexplained_kill",
+            f"Container '{container['name']}' was killed with SIGKILL (exit code 137), but the evidence does not show what killed it.{quote}",
+            "low", facts.ids(facts.status, facts.events, logs if last_line else None),
+            ["Run the checks listed for each possible cause before changing anything.",
+             "Do not raise the memory limit yet: that only helps if memory is confirmed as the cause."],
+            [facts.describe(), f"kubectl logs {facts.pod['name']} -n {facts.namespace} -c {container['name']}"],
+            _kill_hypotheses(facts, container, last_line),
+        )
     return None
+
+
+def _kill_hypotheses(facts: Facts, container: dict[str, Any], last_line: str) -> list[Hypothesis]:
+    limit = container["resources"].get("limits", {}).get("memory")
+    probes = [name for name in container["probes"] if name in {"livenessProbe", "startupProbe"}]
+    no_event = "No probe failure event was found, though events expire after about an hour." if facts.events else "Pod events could not be read."
+    return [
+        Hypothesis(
+            name="Out of memory", verdict="possible",
+            supports=["An out-of-memory kill also exits with code 137."] + ([f"The container has a {limit} memory limit."] if limit else []),
+            against=["Kubernetes did not report OOMKilled, which it normally does."],
+            check="Look for an oom-kill entry in the node's kernel log at the time of the exit, and compare peak memory with "
+                  + (f"the {limit} limit." if limit else "the node's free memory."),
+        ),
+        Hypothesis(
+            name="Failed health check", verdict="possible" if probes else "ruled_out",
+            supports=[f"The container has a {' and a '.join(probes)}."] if probes else [],
+            against=[no_event] if probes else ["The container has no liveness or startup probe."],
+            check="Watch the pod's events during the next restart for a probe failure." if probes else None,
+        ),
+        Hypothesis(
+            name="Killed from inside the container", verdict="possible",
+            supports=["A launcher or supervisor that kills its worker can exit with code 137."] + ([f"The log says: \"{last_line}\""] if last_line else []),
+            against=[],
+            check="Check the start command and any process manager for timeouts or kill signals.",
+        ),
+    ]
 
 
 def _image_pull(facts: Facts) -> Optional[Finding]:
@@ -386,7 +423,7 @@ def _healthy(facts: Facts) -> Optional[Finding]:
 
 RULES: list[Callable[[Facts], Optional[Finding]]] = [
     _evicted, _oom, _image_pull, _config, _unschedulable, _volume, _service_port, _service_selector,
-    _liveness, _crash_loop, _readiness, _replicas,
+    _liveness, _unexplained_kill, _crash_loop, _readiness, _replicas,
 ]
 
 
@@ -400,7 +437,7 @@ def evaluate(evidence: list[Evidence], namespace: str, workload: str) -> list[Fi
     facts = Facts.from_evidence(evidence, namespace, workload)
     # "Healthy" is a conclusion, not an alternative: consider it only when no failure rule matched.
     findings = [finding for rule in RULES if (finding := rule(facts))] or [item for item in [_healthy(facts)] if item]
-    # Restarts caused by OOM or liveness kills are the crash loop; listing both would be redundant.
+    # Restarts caused by a kill are the crash loop; listing both would be redundant.
     if any(item.cause in SUBSUMES_CRASH_LOOP for item in findings):
         findings = [item for item in findings if item.cause != "crash_loop"]
     if findings:

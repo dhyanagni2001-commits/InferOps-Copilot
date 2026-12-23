@@ -16,6 +16,7 @@ Run these only in the dedicated `inferops-demo` namespace. `scenarios.yaml` list
 | pods-not-created | Deployment/blocked-demo | replica_creation_failure | Uses a service account that does not exist |
 | scaled-to-zero | Deployment/idle-demo | scaled_to_zero | Zero replicas |
 | evicted | Pod/evicted-demo | evicted | Writes past a 1Mi scratch volume limit |
+| ambiguous-kill | Deployment/killed-demo | unexplained_kill | A launcher kills its worker; it looks like an out-of-memory kill but is not |
 | healthy | Deployment/healthy-demo | healthy | Control case for false positives |
 
 ```bash

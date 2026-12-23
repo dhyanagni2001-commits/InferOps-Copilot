@@ -16,6 +16,8 @@ def score_case(expected: dict, result: dict) -> dict[str, float]:
     needs_citation = expected.get("cause") not in {"evidence_unavailable"}
     return {
         "cause_accuracy": float(diagnosis.get("cause") == expected.get("cause")),
+        # Claiming certainty about an ambiguous incident is an error even when the cause label is right.
+        "confidence_match": float(expected.get("confidence") in (None, diagnosis.get("confidence"))),
         "keyword_recall": sum(item in summary for item in keywords) / max(1, len(keywords)),
         # Every cited ID must resolve to a returned, non-error record.
         "citation_validity": float(all(item in evidence and not evidence[item].get("error") for item in cited)),
