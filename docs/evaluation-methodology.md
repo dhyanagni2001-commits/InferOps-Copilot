@@ -28,4 +28,4 @@ A closed-loop load generator with N concurrent clients reports throughput, mean,
 
 ## Reporting rules
 
-State hardware, cluster version, mode (demo or cluster), and whether rules or the LLM produced the answer. Don't compare latency across machines or modes. Demo-mode numbers measure the application, not the Kubernetes API.
+State hardware, cluster version, mode (demo or cluster), and whether AI explanations were on. Don't compare latency across machines or modes. Demo-mode numbers measure the application, not the Kubernetes API.

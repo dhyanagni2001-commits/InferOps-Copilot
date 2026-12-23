@@ -45,7 +45,7 @@ jobs:
 
   # The same scripts used on USC CARC: a real AI model on CPU in an Apptainer container.
   cpu-llm:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # the Apptainer package does not install on newer images
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -57,7 +57,7 @@ jobs:
       - run: ./scripts/carc/setup.sh
       - name: Every demo case is correct and the model explains each failure
         run: bash scripts/carc/inferops.job eval
-        env: {OUTPUT: evaluation/results/carc-cpu-ci.json, MIN_EXPLANATIONS: "7"}
+        env: {OUTPUT: evaluation/results/carc-cpu-ci.json, MIN_EXPLANATIONS: "12"}
       - name: Serve mode answers with the web page
         run: |
           bash scripts/carc/inferops.job > serve.log 2>&1 &

@@ -26,7 +26,7 @@ kubectl port-forward -n inferops-demo svc/inferops-frontend 8080:80
 curl -s localhost:8080/health/ready     # expect checks.vllm and checks.triton true
 ```
 
-Then run `make eval BASE_URL=http://127.0.0.1:8080 TOKEN=...`. Diagnoses should report `generated_by: llm`. Any `rules` result with an "instruction model was not used" limitation means the model output was rejected; the reason is in the backend logs (`llm_fallback`).
+Then run `make eval BASE_URL=http://127.0.0.1:8080 TOKEN=...`. Failure diagnoses should include an `explanation`. An "AI explanation is unavailable" limitation means the model failed or its output was rejected; the reason is in the backend logs (`llm_fallback`).
 
 ## Pinned versions
 

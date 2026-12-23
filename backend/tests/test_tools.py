@@ -1,4 +1,5 @@
 import dataclasses
+import json
 
 import pytest
 
@@ -112,22 +113,38 @@ async def test_logs_skipped_for_containers_that_never_started():
     assert not [step for step in steps if isinstance(step, Evidence) and step.source == "pod_logs"]
 
 
-class FlakyLogs:
-    """kubectl prints this (exit 0) while a crashed container is being replaced."""
+class CrashingRunner:
+    """A crash loop in which Kubernetes kept the logs of only one of the two latest runs."""
 
-    def __init__(self):
-        self.log_calls = 0
+    def __init__(self, state, kept):
+        self.state, self.kept, self.log_calls = state, kept, []
 
     async def run(self, args):
         if args[0] == "logs":
-            self.log_calls += 1
-            return CommandResult(text="unable to retrieve container logs for containerd://x" if self.log_calls == 1 else "boom\n")
+            run = "previous" if "--previous" in args else "current"
+            self.log_calls.append(run)
+            return CommandResult(text="boom\n" if run == self.kept else "unable to retrieve container logs for containerd://x")
+        if args[1] == "pods":
+            status = {"name": "api", "ready": False, "restartCount": 3, "state": {self.state: {}}}
+            pod = {"metadata": {"name": "p"}, "spec": {"containers": [{"name": "api"}]}, "status": {"containerStatuses": [status]}}
+            return CommandResult(text=json.dumps({"items": [pod]}))
         return await FixtureRunner("crashloop-demo").run(args)
 
 
-async def test_unavailable_logs_are_retried_once():
-    runner = FlakyLogs()
+@pytest.mark.parametrize("state, kept, calls", [
+    ("terminated", "current", ["current"]),
+    ("waiting", "current", ["current"]),
+    ("running", "previous", ["previous"]),
+    ("running", "current", ["previous", "current"]),
+    ("waiting", "previous", ["current", "previous"]),
+    ("waiting", "neither", ["current", "previous"]),
+])
+async def test_logs_come_from_the_run_that_failed(state, kept, calls):
+    runner = CrashingRunner(state, kept)
     request = DiagnoseRequest(question="why?", namespace="inferops-demo", workload=Workload(kind="Deployment", name="crashloop-demo"))
     logs = [step async for step in ToolRunner(runner).collect(request) if isinstance(step, Evidence) and step.source == "pod_logs"]
-    assert runner.log_calls == 2
-    assert logs[0].data["lines"] == ["boom"] and logs[0].error is None
+    assert runner.log_calls == calls
+    if kept == "neither":
+        assert "unable to retrieve" in logs[0].error
+    else:
+        assert logs[0].data["lines"] == ["boom"] and logs[0].data["previous"] == (kept == "previous")

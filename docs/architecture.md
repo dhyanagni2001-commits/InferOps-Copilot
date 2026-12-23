@@ -8,7 +8,7 @@ FastAPI workflow (bounded by AGENT_TIMEOUT_SECONDS, MAX_CONCURRENT_REQUESTS, rat
   1. ToolRunner       kubectl get/logs as fixed argument lists, read-only RBAC, call budget
   2. rules.evaluate   normalized evidence ─▶ ordered findings, each citing evidence IDs
   3. Retriever        query embedding (hash | Triton) ─▶ local JSON index | Qdrant
-  4. VLLMClient       optional; JSON-schema output, citations validated, rule fallback
+  4. VLLMClient       optional explanation; JSON-schema output, citations validated
 ```
 
 ## Evidence model
@@ -27,7 +27,7 @@ Every observation is an `Evidence` record: `id`, `source` (the tool name), `titl
 
 ## Why a fixed plan instead of model-chosen tools
 
-The evidence needed for these failure classes is always the same small set, so letting a model pick tools adds latency and failure modes without adding coverage. A fixed plan makes every API call predictable for security review and keeps the system fully functional when the model is down. The model's job is limited to explanation, and its output is checked against the collected evidence.
+The evidence needed for these failure classes is always the same small set, so letting a model pick tools adds latency and failure modes without adding coverage. A fixed plan makes every API call predictable for security review and keeps the system fully functional when the model is down. The model only adds an explanation next to the diagnosis: the cause, summary, and actions always come from rules. It receives just the evidence behind the finding, and it is not asked about healthy or undetermined workloads, because a small model tends to invent a failure when there is none.
 
 ## Demo mode
 
@@ -46,7 +46,7 @@ The evidence needed for these failure classes is always the same small set, so l
 | kubectl output too large or not valid JSON | Treated as an error, not as an empty result |
 | Previous logs unavailable | One retry, then a logs error; the crash-loop summary says the logs could not be retrieved |
 | Retrieval, Triton, or Qdrant down | Diagnosis returned without docs, plus a limitation |
-| vLLM down, slow, or invalid output | Rule diagnosis returned, plus a limitation |
+| AI model down, slow, or invalid output | Diagnosis returned without an explanation, plus a limitation |
 | Documentation index missing | Diagnosis returned without docs, plus a limitation |
 | Overall deadline, or the wait for a free slot, exceeded | SSE `error` event |
 | Client disconnects | Generator cancelled, kubectl subprocess killed |
