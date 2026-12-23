@@ -79,3 +79,4 @@ footer { color: var(--faint); font-size: 12px; margin-top: 24px; line-height: 1.
   .steps li { grid-template-columns: 18px 1fr; } .step-detail { display: none; } .timing { margin-left: 0; }
 }
 .explanation p { margin: 0; line-height: 1.6; } .explanation .badge { margin-left: 6px; }
+.hypotheses { display: grid; gap: 10px; } .hypotheses p { margin: 2px 0 0; font-size: 14px; line-height: 1.5; }

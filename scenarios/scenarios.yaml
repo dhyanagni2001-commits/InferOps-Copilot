@@ -7,6 +7,7 @@ scenarios:
   - {name: crash-loop, kind: Deployment, workload: crashloop-demo, cause: crash_loop}
   - {name: unschedulable, kind: Deployment, workload: unschedulable-demo, cause: unschedulable}
   - {name: missing-config, kind: Deployment, workload: missing-config, cause: config_error}
+  - {name: ambiguous-kill, kind: Deployment, workload: killed-demo, cause: unexplained_kill}
   - {name: healthy, kind: Deployment, workload: healthy-demo, cause: healthy}
   - {name: init-failure, kind: Deployment, workload: init-demo, cause: crash_loop}
   - {name: missing-volume, kind: Deployment, workload: volume-demo, cause: volume_mount_error}

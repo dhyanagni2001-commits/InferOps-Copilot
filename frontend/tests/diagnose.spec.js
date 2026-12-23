@@ -78,3 +78,13 @@ test("shows the AI explanation next to the rule-based diagnosis", async ({ page 
   await expect(diagnosis).toContainText("AI-written");
   await expect(diagnosis).toContainText("needed more memory than allowed");
 });
+
+test("shows competing causes instead of guessing when a kill is ambiguous", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Ambiguous kill" }).click();
+  await page.getByRole("button", { name: "Run diagnostic" }).click();
+  const diagnosis = page.getByRole("region", { name: "Diagnosis" });
+  await expect(diagnosis).toContainText("low confidence");
+  await expect(diagnosis.getByRole("listitem").filter({ hasText: "Out of memory" })).toContainText("did not report OOMKilled");
+  await expect(diagnosis.getByRole("listitem").filter({ hasText: "Failed health check" })).toContainText("ruled out");
+});

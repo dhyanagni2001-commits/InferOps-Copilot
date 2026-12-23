@@ -42,7 +42,7 @@ def run(base_url: str, token: str, dataset: str, timeout: float) -> dict:
         "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"), "git_revision": git_revision(),
         "host": platform.platform(), "backend": config, "cases": len(rows),
         "explanations": sum(row["explanation"] is not None for row in rows),
-        "metrics": average([{key: row[key] for key in ("cause_accuracy", "keyword_recall", "citation_validity", "grounded")} for row in rows]),
+        "metrics": average([{key: row[key] for key in ("cause_accuracy", "confidence_match", "keyword_recall", "citation_validity", "grounded")} for row in rows]),
         "latency": latency_summary(durations), "results": rows,
     }
 

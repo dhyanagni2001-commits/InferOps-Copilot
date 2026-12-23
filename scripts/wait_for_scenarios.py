@@ -37,7 +37,7 @@ def reached(scenario: dict, namespace: str) -> bool:
     status = (pod["status"].get("initContainerStatuses") or pod["status"].get("containerStatuses") or [{}])[0]
     waiting = status.get("state", {}).get("waiting", {}).get("reason", "")
     conditions = {item["type"]: item for item in pod["status"].get("conditions", [])}
-    if cause in {"oom_killed", "crash_loop"}:
+    if cause in {"oom_killed", "crash_loop", "unexplained_kill"}:
         return status.get("restartCount", 0) >= 2
     if cause == "image_pull_error":
         return waiting in {"ErrImagePull", "ImagePullBackOff"}

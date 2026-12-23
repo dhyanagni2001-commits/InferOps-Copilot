@@ -55,7 +55,7 @@ jobs:
       - uses: actions/cache@v4
         with: {path: data/carc, key: "carc-${{ hashFiles('scripts/carc/env.sh') }}"}
       - run: ./scripts/carc/setup.sh
-      - name: Every demo case is correct and the model explains each failure
+      - name: Every demo case is correct and the model explains each settled failure
         run: bash scripts/carc/inferops.job eval
         env: {OUTPUT: evaluation/results/carc-cpu-ci.json, MIN_EXPLANATIONS: "12"}
       - name: Serve mode answers with the web page

@@ -105,7 +105,8 @@ async def test_model_outage_keeps_the_diagnosis():
     assert any("HTTPStatusError" in item for item in result.diagnosis.limitations)
 
 
-@pytest.mark.parametrize("name, cause", [("healthy-demo", "healthy"), ("my-app", "evidence_unavailable")])
+@pytest.mark.parametrize("name, cause", [("healthy-demo", "healthy"), ("my-app", "evidence_unavailable"),
+                                         ("killed-demo", "unexplained_kill")])
 async def test_model_is_not_asked_when_there_is_no_failure_to_explain(name, cause):
     result = await run_with_model(llm(answer(["status-1"])), name)
     assert result.diagnosis.cause == cause and result.diagnosis.explanation is None

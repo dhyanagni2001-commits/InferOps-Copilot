@@ -46,6 +46,16 @@ class Alternative(BaseModel):
     evidence_ids: list[str]
 
 
+class Hypothesis(BaseModel):
+    """One possible cause of a failure whose evidence does not settle the question."""
+
+    name: str
+    verdict: Literal["possible", "ruled_out"]
+    supports: list[str]
+    against: list[str]
+    check: Optional[str] = None  # what would confirm or exclude it
+
+
 class Diagnosis(BaseModel):
     cause: str
     summary: str
@@ -54,6 +64,7 @@ class Diagnosis(BaseModel):
     suggested_actions: list[str]
     commands: list[str] = Field(default_factory=list)
     alternatives: list[Alternative] = Field(default_factory=list)
+    hypotheses: list[Hypothesis] = Field(default_factory=list)
     limitations: list[str] = Field(default_factory=list)
     explanation: Optional[str] = None  # written by the optional model; everything above comes from rules
 

@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 # Retrieval queries per cause; the user's question is appended for context.
 DOC_QUERIES = {
     "oom_killed": "OOMKilled container exceeded memory limit exit code 137",
+    "unexplained_kill": "exit code 137 SIGKILL OOMKilled liveness probe kill",
     "image_pull_error": "ImagePullBackOff ErrImagePull image pull registry",
     "config_error": "CreateContainerConfigError configmap secret not found",
     "unschedulable": "FailedScheduling pending pod insufficient resources taints",
@@ -40,8 +41,8 @@ DOC_QUERIES = {
 }
 
 
-# Outcomes with no failure to explain. Asked anyway, a small model tends to invent one.
-NOT_EXPLAINED = {"healthy", "unknown", "evidence_unavailable"}
+# Outcomes with no settled cause to explain. Asked anyway, a small model tends to invent one.
+NOT_EXPLAINED = {"healthy", "unknown", "evidence_unavailable", "unexplained_kill"}
 
 
 class DiagnosticWorkflow:
@@ -127,7 +128,7 @@ class DiagnosticWorkflow:
             cause=primary.cause, summary=primary.summary, confidence=primary.confidence,
             evidence_ids=primary.evidence_ids, suggested_actions=primary.actions, commands=primary.commands,
             alternatives=[Alternative(cause=item.cause, summary=item.summary, evidence_ids=item.evidence_ids) for item in others],
-            limitations=limitations,
+            hypotheses=primary.hypotheses, limitations=limitations,
         )
 
     async def _explain(

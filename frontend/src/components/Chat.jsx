@@ -17,6 +17,7 @@ const SCENARIOS = [
   { label: "No pods", kind: "Deployment", name: "blocked-demo", question: "The deployment has no pods at all. Why?" },
   { label: "Scaled to zero", kind: "Deployment", name: "idle-demo", question: "Nothing is running. Is it broken?" },
   { label: "Evicted", kind: "Pod", name: "evicted-demo", question: "The pod disappeared from its node. What happened?" },
+  { label: "Ambiguous kill", kind: "Deployment", name: "killed-demo", question: "The API keeps dying with exit code 137. Is it out of memory?" },
   { label: "Healthy", kind: "Deployment", name: "healthy-demo", question: "Users report errors. Is this deployment broken?" },
 ];
 
