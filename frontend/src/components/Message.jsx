@@ -4,6 +4,7 @@ const CAUSES = {
   oom_killed: "Out of memory", image_pull_error: "Image pull", config_error: "Configuration", unschedulable: "Scheduling",
   liveness_probe_failure: "Liveness probe", crash_loop: "Crash loop", readiness_probe_failure: "Readiness probe",
   service_port_mismatch: "Service port", service_no_endpoints: "Service selector", no_pods: "No pods",
+  volume_mount_error: "Volume mount", evicted: "Evicted", replica_creation_failure: "Pods not created", scaled_to_zero: "Scaled to zero",
   healthy: "Healthy", evidence_unavailable: "Not inspectable", unknown: "Undetermined",
 };
 
@@ -14,11 +15,14 @@ export default function Message({ result }) {
     <div className="result-meta">
       <span className="badge">{CAUSES[diagnosis.cause] || diagnosis.cause}</span>
       <span className={`badge confidence-${diagnosis.confidence}`}>{diagnosis.confidence} confidence</span>
-      <span className="badge subtle">{diagnosis.generated_by === "llm" ? "model-written" : "rule-based"}</span>
       <span className="timing">{result.duration_ms} ms · {result.mode}</span>
     </div>
     <h2>{diagnosis.summary}</h2>
     {diagnosis.evidence_ids.length > 0 && <p className="citations">Based on {diagnosis.evidence_ids.map(id => <a key={id} href={`#evidence-${id}`} className="cite">{id}</a>)}</p>}
+    {diagnosis.explanation && <div className="explanation">
+      <h3>In plain words <span className="badge subtle">AI-written</span></h3>
+      <p>{diagnosis.explanation}</p>
+    </div>}
     <h3>What to do next</h3>
     <ol>{diagnosis.suggested_actions.map(item => <li key={item}>{item}</li>)}</ol>
     {diagnosis.commands.length > 0 && <>

@@ -11,6 +11,11 @@ Run these only in the dedicated `inferops-demo` namespace. `scenarios.yaml` list
 | crash-loop | Deployment/crashloop-demo | crash_loop | Exits 3 with "MODEL_PATH … required" |
 | unschedulable | Deployment/unschedulable-demo | unschedulable | Requests 64 CPU / 512Gi |
 | missing-config | Deployment/missing-config | config_error | envFrom references a missing ConfigMap |
+| init-failure | Deployment/init-demo | crash_loop | Init container exits 4, so the app never starts |
+| missing-volume | Deployment/volume-demo | volume_mount_error | Mounts a missing ConfigMap |
+| pods-not-created | Deployment/blocked-demo | replica_creation_failure | Uses a service account that does not exist |
+| scaled-to-zero | Deployment/idle-demo | scaled_to_zero | Zero replicas |
+| evicted | Pod/evicted-demo | evicted | Writes past a 1Mi scratch volume limit |
 | healthy | Deployment/healthy-demo | healthy | Control case for false positives |
 
 ```bash

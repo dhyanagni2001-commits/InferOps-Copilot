@@ -47,7 +47,7 @@ class LocalVectorStore:
 
     def search(self, query: str, limit: int = 3) -> list[dict[str, Any]]:
         if not self.available():
-            return []
+            raise FileNotFoundError(f"index {self.path} does not exist; run: make index")
         records = self._load()
         vector = self.embedder.embed([query])[0]
         scored = [(similarity(vector, item["vector"]), item) for item in records]

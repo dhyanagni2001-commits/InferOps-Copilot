@@ -2,6 +2,8 @@
 
 Measured 2026-10-15. Raw JSON for every number is in `evaluation/results/`.
 
+The evidence collectors and rules were extended after this date (init containers, volumes, evictions, quotas, scaled-to-zero workloads). Those additions are covered by `backend/tests/test_edge_cases.py` and have not been re-measured on a live cluster.
+
 ## Environment
 
 | Item | Value |

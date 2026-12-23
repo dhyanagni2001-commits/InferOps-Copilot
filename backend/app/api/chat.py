@@ -79,10 +79,14 @@ async def diagnose(request: DiagnoseRequest, token: str = Depends(require_token)
         try:
             if request_slots.locked():
                 yield sse("status", {"request_id": request_id, "message": "Waiting for a free diagnostic slot"})
-            async with request_slots:
+            # Waiting in the queue is bounded too, so a busy server answers instead of hanging.
+            await asyncio.wait_for(request_slots.acquire(), settings.request_timeout)
+            try:
                 workflow = DiagnosticWorkflow().stream(request_id, request)
                 async for name, payload in _with_deadline(workflow, settings.request_timeout):
                     yield sse(name, payload)
+            finally:
+                request_slots.release()
         except asyncio.CancelledError:
             DIAGNOSIS_FAILURES.labels(reason="cancelled").inc()
             logger.info("diagnosis_cancelled", extra={"request_id": request_id})

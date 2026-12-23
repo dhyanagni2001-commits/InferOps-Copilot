@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Literal, Optional
+from typing import Annotated, Any, Literal, Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 DNS_LABEL = re.compile(r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?$")
 WorkloadKind = Literal["Deployment", "StatefulSet", "DaemonSet", "Pod", "Service"]
@@ -17,7 +17,7 @@ class Workload(BaseModel):
 
 
 class DiagnoseRequest(BaseModel):
-    question: str = Field(min_length=3, max_length=2000)
+    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=2000)]
     namespace: str = Field(min_length=1, max_length=63)
     workload: Workload
 
@@ -55,7 +55,7 @@ class Diagnosis(BaseModel):
     commands: list[str] = Field(default_factory=list)
     alternatives: list[Alternative] = Field(default_factory=list)
     limitations: list[str] = Field(default_factory=list)
-    generated_by: Literal["rules", "llm"] = "rules"
+    explanation: Optional[str] = None  # written by the optional model; everything above comes from rules
 
 
 class DiagnosticResult(BaseModel):
