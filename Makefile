@@ -1,11 +1,15 @@
 PYTHON ?= .venv/bin/python
+# First interpreter on PATH that is new enough; macOS ships an older python3.
+BASE_PYTHON ?= $(shell for p in python3 python3.14 python3.13 python3.12 python3.11 python3.10; do \
+	$$p -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null && { echo $$p; break; }; done)
 .DEFAULT_GOAL := help
 
 help: ## List targets
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
 
 install: ## Create .venv and install backend + frontend dependencies
-	test -x $(PYTHON) || python3 -m venv .venv
+	@test -x $(PYTHON) || test -n "$(BASE_PYTHON)" || { echo "Python 3.10 or newer is required"; exit 1; }
+	test -x $(PYTHON) || $(BASE_PYTHON) -m venv .venv
 	$(PYTHON) -m pip install -q -e './backend[dev,triton]'
 	npm --prefix frontend ci
 

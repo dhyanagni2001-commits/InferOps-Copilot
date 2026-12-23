@@ -1,10 +1,11 @@
+import asyncio
 import dataclasses
-import json
 
 from fastapi.testclient import TestClient
 
 from app.api import chat
 from app.main import app
+from evaluation.sse import parse_events as events
 
 client = TestClient(app)
 AUTH = {"Authorization": "Bearer test-token-123"}
@@ -12,14 +13,6 @@ AUTH = {"Authorization": "Bearer test-token-123"}
 
 def payload(name="oom-demo", namespace="inferops-demo", kind="Deployment"):
     return {"question": "Why is it restarting?", "namespace": namespace, "workload": {"kind": kind, "name": name}}
-
-
-def events(text: str) -> list[tuple[str, dict]]:
-    parsed = []
-    for block in text.strip().split("\n\n"):
-        lines = dict(line.split(": ", 1) for line in block.splitlines())
-        parsed.append((lines["event"], json.loads(lines["data"])))
-    return parsed
 
 
 def test_health_and_config():
@@ -60,6 +53,7 @@ def test_namespace_allowlist_and_validation():
     assert client.post("/api/diagnose", headers=AUTH, json=payload(kind="Secret")).status_code == 422
     oversized = payload() | {"question": "x" * 2001}
     assert client.post("/api/diagnose", headers=AUTH, json=oversized).status_code == 422
+    assert client.post("/api/diagnose", headers=AUTH, json=payload() | {"question": "     "}).status_code == 422
 
 
 def test_rate_limit(monkeypatch):
@@ -72,3 +66,18 @@ def test_timeout_becomes_error_event(monkeypatch):
     monkeypatch.setattr(chat, "settings", dataclasses.replace(chat.settings, request_timeout=0.0))
     stream = events(client.post("/api/diagnose", headers=AUTH, json=payload()).text)
     assert stream[-1][0] == "error" and "timed out" in stream[-1][1]["message"]
+
+
+def test_waiting_for_a_slot_is_bounded(monkeypatch):
+    monkeypatch.setattr(chat, "request_slots", asyncio.Semaphore(0))
+    monkeypatch.setattr(chat, "settings", dataclasses.replace(chat.settings, request_timeout=0.05))
+    stream = events(client.post("/api/diagnose", headers=AUTH, json=payload()).text)
+    assert [name for name, _ in stream] == ["status", "error"]
+
+
+def test_slots_are_released_after_failures(monkeypatch):
+    slots = asyncio.Semaphore(1)
+    monkeypatch.setattr(chat, "request_slots", slots)
+    monkeypatch.setattr(chat, "DiagnosticWorkflow", lambda: 1 / 0)
+    assert events(client.post("/api/diagnose", headers=AUTH, json=payload()).text)[-1][0] == "error"
+    assert not slots.locked()

@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Literal, Optional
+from typing import Annotated, Any, Literal, Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 DNS_LABEL = re.compile(r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?$")
 WorkloadKind = Literal["Deployment", "StatefulSet", "DaemonSet", "Pod", "Service"]
@@ -17,7 +17,7 @@ class Workload(BaseModel):
 
 
 class DiagnoseRequest(BaseModel):
-    question: str = Field(min_length=3, max_length=2000)
+    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=2000)]
     namespace: str = Field(min_length=1, max_length=63)
     workload: Workload
 
@@ -46,6 +46,16 @@ class Alternative(BaseModel):
     evidence_ids: list[str]
 
 
+class Hypothesis(BaseModel):
+    """One possible cause of a failure whose evidence does not settle the question."""
+
+    name: str
+    verdict: Literal["possible", "ruled_out"]
+    supports: list[str]
+    against: list[str]
+    check: Optional[str] = None  # what would confirm or exclude it
+
+
 class Diagnosis(BaseModel):
     cause: str
     summary: str
@@ -54,8 +64,9 @@ class Diagnosis(BaseModel):
     suggested_actions: list[str]
     commands: list[str] = Field(default_factory=list)
     alternatives: list[Alternative] = Field(default_factory=list)
+    hypotheses: list[Hypothesis] = Field(default_factory=list)
     limitations: list[str] = Field(default_factory=list)
-    generated_by: Literal["rules", "llm"] = "rules"
+    explanation: Optional[str] = None  # written by the optional model; everything above comes from rules
 
 
 class DiagnosticResult(BaseModel):

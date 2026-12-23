@@ -6,6 +6,7 @@ import os
 from dataclasses import dataclass, field
 
 DEFAULT_TOKEN = "dev-token"
+PUBLISHED_TOKENS = {DEFAULT_TOKEN, "replace-before-deploying"}
 
 
 def _list(name: str, default: str) -> tuple[str, ...]:
@@ -42,6 +43,7 @@ class Settings:
     qdrant_url: str = field(default_factory=lambda: os.getenv("QDRANT_URL", "http://127.0.0.1:6333"))
     qdrant_collection: str = field(default_factory=lambda: os.getenv("QDRANT_COLLECTION", "inferops_docs"))
     docs_index_path: str = field(default_factory=lambda: os.getenv("DOCS_INDEX_PATH", "data/docs-index.json"))
+    frontend_dist: str = field(default_factory=lambda: os.getenv("FRONTEND_DIST", ""))
     docs_limit: int = field(default_factory=lambda: int(os.getenv("DOCS_LIMIT", "3")))
     request_timeout: float = field(default_factory=lambda: float(os.getenv("AGENT_TIMEOUT_SECONDS", "60")))
     max_concurrent: int = field(default_factory=lambda: int(os.getenv("MAX_CONCURRENT_REQUESTS", "4")))
@@ -49,7 +51,7 @@ class Settings:
 
     def validate(self) -> None:
         """Fail at startup rather than serve with an unsafe or impossible configuration."""
-        if self.app_env == "production" and self.bearer_token == DEFAULT_TOKEN:
+        if self.app_env == "production" and self.bearer_token in PUBLISHED_TOKENS:
             raise RuntimeError("API_BEARER_TOKEN must be changed from the development default in production")
         if len(self.bearer_token) < 8:
             raise RuntimeError("API_BEARER_TOKEN must be at least 8 characters")
@@ -57,6 +59,18 @@ class Settings:
             raise RuntimeError("EMBEDDING_BACKEND must be 'hash' or 'triton'")
         if not self.allowed_namespaces:
             raise RuntimeError("K8S_ALLOWED_NAMESPACES must list at least one namespace")
+        if self.frontend_dist and not os.path.isfile(os.path.join(self.frontend_dist, "index.html")):
+            raise RuntimeError("FRONTEND_DIST has no index.html; build the UI first (npm --prefix frontend run build)")
+        limits = {
+            "AGENT_MAX_TOOL_CALLS": self.max_tool_calls, "TOOL_TIMEOUT_SECONDS": self.tool_timeout,
+            "MAX_LOG_LINES": self.max_log_lines, "MAX_TOOL_OUTPUT_BYTES": self.max_tool_output_bytes,
+            "LLM_TIMEOUT_SECONDS": self.llm_timeout, "EMBEDDING_MAX_TOKENS": self.embedding_max_tokens,
+            "DOCS_LIMIT": self.docs_limit, "AGENT_TIMEOUT_SECONDS": self.request_timeout,
+            "MAX_CONCURRENT_REQUESTS": self.max_concurrent, "RATE_LIMIT_PER_MINUTE": self.rate_limit,
+        }
+        invalid = [name for name, value in limits.items() if value <= 0]
+        if invalid:
+            raise RuntimeError(f"{', '.join(invalid)} must be greater than zero")
 
 
 settings = Settings()

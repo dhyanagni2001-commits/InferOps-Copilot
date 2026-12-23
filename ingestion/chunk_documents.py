@@ -29,7 +29,6 @@ def chunk_documents(documents: list[dict[str, Any]], size: int = 180, overlap: i
                 text = " ".join(words[start:start + size])
                 chunks.append({
                     "id": f"{document['id']}-{section_index}-{start // step}",
-                    "doc_id": document["id"],
                     "title": f"{document['title']}: {section}" if section else document["title"],
                     "section": section,
                     "url": document.get("url", ""),

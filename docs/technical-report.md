@@ -2,6 +2,8 @@
 
 Measured 2026-10-15. Raw JSON for every number is in `evaluation/results/`.
 
+Sections 1 to 4 describe that date. The evidence collectors and rules were extended afterwards; section 5 covers the runs of 2026-12-23 with those changes.
+
 ## Environment
 
 | Item | Value |
@@ -77,9 +79,34 @@ Closed-loop clients with the rate limit raised for the run; `MAX_CONCURRENT_REQU
 
 In cluster mode, latency is dominated by 4–5 sequential `kubectl` subprocesses against the API server (about 20 ms each). Throughput plateaus at about 30 rps because of the 4-slot concurrency limit, a deliberate cap on API-server load. The single-client OOM p95 includes the 0.2 s retry when previous logs are unavailable. Demo-mode numbers measure the application only.
 
-## 5. Not yet measured
+## 5. Runs of 2026-12-23
 
-- vLLM generation quality, JSON validity rate, and latency on a GPU. The code path is tested only against a mocked server.
+Both ran on GitHub Actions x86-64 runners.
+
+**Live kind cluster** (`kind-e2e-ci.json`): 14 scenarios plus a nonexistent workload. Cause accuracy, confidence match, keyword recall, citation validity, and grounding are all 1.0 over 15 cases; mean latency is 157 ms. The first run scored 0.929 on keyword recall because the two crash-loop cases had no logs. The collector always asked for `--previous` logs, but once a container has stopped, the failed run is the current one and Kubernetes has usually deleted the one before. It now reads the run that failed and falls back to the other.
+
+**Real AI model on CPU** (`carc-cpu-ci.json`): Qwen2.5-1.5B-Instruct Q4_K_M, llama.cpp b13642 in Apptainer, 4 threads, demo recordings, started by the CARC scripts.
+
+| Measure | Result |
+|---|---|
+| Cause accuracy | 13 of 13 |
+| Explanations accepted | 12 of 12 failures (the healthy case is not sent to the model) |
+| Latency | mean 5.2 s, max 9.1 s |
+
+Keyword recall was 0.962: the init-container recording used in that run had no logs. It has since been replaced.
+
+"Accepted" means valid JSON that cites only the supplied evidence. It does not mean the prose was graded; some sentences are loosely worded. Running the real model led to two design changes:
+
+1. The model used to replace the summary and actions. It described a healthy app as OOMKilled and gave unrelated advice. It now only adds a separate explanation, sees only the evidence behind the finding, and is not asked about healthy or undetermined workloads.
+2. It sometimes repeated itself until the token limit, leaving broken JSON. The schema now caps the length, and only complete sentences are kept.
+
+**Ambiguous kill.** On the recording of `ambiguous-kill`, the earlier rules answered `oom_killed` with medium confidence, although memory was not the cause. The current rules answer `unexplained_kill` with low confidence and list competing causes. See [the write-up](ambiguous-incident.md). This scenario was added after the CPU model run above.
+
+## 6. Not yet measured
+
+- vLLM on a GPU. The same model and request format were validated with llama.cpp on CPU.
+- The CARC scripts under Slurm on CARC itself, including its module names.
+- Causes that no scenario produces: a node out of memory or disk, ResourceQuota limits, and failing liveness or startup probes.
 - The GPU overlay applied to a real GPU node.
 - Multi-node clusters, and namespaces with many pods or events (outputs are capped, but not load-tested at that scale).
 

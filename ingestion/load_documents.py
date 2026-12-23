@@ -32,5 +32,5 @@ def load_documents(manifest: str = DEFAULT_MANIFEST) -> list[dict[str, Any]]:
             text = html_to_text(response.text)
         else:
             text = (Path(manifest).parent / entry["path"]).read_text()
-        documents.append({**entry, "text": text, "retrieved": config.get("retrieved")})
+        documents.append({**entry, "text": text})
     return documents

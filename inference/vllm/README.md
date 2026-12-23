@@ -7,6 +7,6 @@
 USE_LLM=true VLLM_BASE_URL=http://127.0.0.1:8000/v1 make dev
 ```
 
-The backend sends a `json_schema` `response_format`, so vLLM constrains decoding to `{summary, evidence_ids, suggested_actions}`. Output is still validated: cited IDs must exist among the collected evidence. On any failure the rule-based diagnosis is returned with a limitation, and `inferops_dependency_failures_total{dependency="llm"}` is incremented.
+The backend sends a `json_schema` `response_format`, so vLLM constrains decoding to `{explanation, evidence_ids}`. Output is still validated: cited IDs must be among the evidence behind the finding. On any failure the diagnosis is returned without an explanation, and `inferops_dependency_failures_total{dependency="llm"}` is incremented.
 
-Not yet validated on GPU hardware; see `docs/gpu-deployment.md`.
+The same model and request format are validated on CPU with llama.cpp (see `docs/carc.md`). vLLM itself has not been run on GPU hardware; see `docs/gpu-deployment.md`.

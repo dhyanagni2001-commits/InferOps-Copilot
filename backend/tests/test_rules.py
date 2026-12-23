@@ -63,11 +63,30 @@ def container(**overrides):
     return base | overrides
 
 
-def test_exit_137_with_memory_limit_is_probable_oom():
-    evidence = status([container(restart_count=2, last_reason="Error", last_exit_code=137,
-                                 resources={"limits": {"memory": "64Mi"}})])
+def verdicts(finding):
+    return {item.name: item.verdict for item in finding.hypotheses}
+
+
+def test_exit_137_alone_is_not_blamed_on_memory():
+    evidence = status([container(restart_count=2, last_reason="Error", last_exit_code=137, resources={"limits": {"memory": "64Mi"}})])
+    findings = evaluate(evidence, "ns", "w")
+    assert [(item.cause, item.confidence) for item in findings] == [("unexplained_kill", "low")]
+    assert verdicts(findings[0]) == {
+        "Out of memory": "possible", "Failed health check": "ruled_out", "Killed from inside the container": "possible"}
+    # Anything still possible must come with a way to settle it.
+    assert all(item.check for item in findings[0].hypotheses if item.verdict == "possible")
+
+
+def test_configured_probe_stays_possible_without_its_event():
+    evidence = status([container(restart_count=2, last_exit_code=137, probes=["livenessProbe"])])
     finding = evaluate(evidence, "ns", "w")[0]
-    assert (finding.cause, finding.confidence) == ("oom_killed", "medium")
+    assert verdicts(finding)["Failed health check"] == "possible"
+
+
+def test_reported_oom_kill_is_still_certain():
+    evidence = status([container(restart_count=2, last_reason="OOMKilled", last_exit_code=137)])
+    findings = evaluate(evidence, "ns", "w")
+    assert [(item.cause, item.confidence) for item in findings] == [("oom_killed", "high")]
 
 
 def test_liveness_kill_is_not_mistaken_for_oom():

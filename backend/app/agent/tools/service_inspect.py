@@ -23,9 +23,10 @@ def normalize_service(service: dict[str, Any], endpoints: dict[str, Any], pods: 
                 mismatched.append(port)
 
     ready = not_ready = 0
-    for item in endpoints.get("items", []):
-        for endpoint in item.get("endpoints", []):
-            if endpoint.get("conditions", {}).get("ready") is False:
+    for item in endpoints.get("items") or []:
+        # Kubernetes sends "endpoints": null when a slice is empty.
+        for endpoint in item.get("endpoints") or []:
+            if (endpoint.get("conditions") or {}).get("ready") is False:
                 not_ready += 1
             else:
                 ready += 1

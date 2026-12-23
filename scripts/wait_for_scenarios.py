@@ -17,17 +17,27 @@ def kubectl_json(*args: str) -> dict:
     return json.loads(result.stdout) if result.returncode == 0 else {}
 
 
+def has_event(pod: dict, namespace: str, reason: str) -> bool:
+    selector = f"involvedObject.name={pod['metadata']['name']},reason={reason}"
+    return bool(kubectl_json("get", "events", "-n", namespace, "--field-selector", selector).get("items"))
+
+
 def reached(scenario: dict, namespace: str) -> bool:
+    cause = scenario["cause"]
+    if cause in {"replica_creation_failure", "scaled_to_zero"}:
+        deployment = kubectl_json("get", "deployment", scenario["workload"], "-n", namespace)
+        failing = any(item["type"] == "ReplicaFailure" for item in deployment.get("status", {}).get("conditions", []))
+        return bool(deployment) and (failing or cause == "scaled_to_zero")
     app = scenario.get("app", scenario["workload"])
     pods = kubectl_json("get", "pods", "-n", namespace, "-l", f"app={app}").get("items", [])
     if not pods:
         return False
     pod = pods[0]
-    status = (pod["status"].get("containerStatuses") or [{}])[0]
+    # A failing init container is listed separately and comes first.
+    status = (pod["status"].get("initContainerStatuses") or pod["status"].get("containerStatuses") or [{}])[0]
     waiting = status.get("state", {}).get("waiting", {}).get("reason", "")
     conditions = {item["type"]: item for item in pod["status"].get("conditions", [])}
-    cause = scenario["cause"]
-    if cause in {"oom_killed", "crash_loop"}:
+    if cause in {"oom_killed", "crash_loop", "unexplained_kill"}:
         return status.get("restartCount", 0) >= 2
     if cause == "image_pull_error":
         return waiting in {"ErrImagePull", "ImagePullBackOff"}
@@ -35,9 +45,12 @@ def reached(scenario: dict, namespace: str) -> bool:
         return waiting == "CreateContainerConfigError"
     if cause == "unschedulable":
         return conditions.get("PodScheduled", {}).get("reason") == "Unschedulable"
+    if cause == "evicted":
+        return pod["status"].get("reason") == "Evicted"
+    if cause == "volume_mount_error":
+        return has_event(pod, namespace, "FailedMount")
     if cause == "readiness_probe_failure":
-        events = kubectl_json("get", "events", "-n", namespace, "--field-selector", f"involvedObject.name={pod['metadata']['name']},reason=Unhealthy")
-        return status.get("started") is True and bool(events.get("items"))
+        return status.get("started") is True and has_event(pod, namespace, "Unhealthy")
     return conditions.get("Ready", {}).get("status") == "True"
 
 

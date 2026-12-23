@@ -43,9 +43,35 @@ jobs:
         if: failure()
         with: {name: playwright-report, path: frontend/test-results}
 
+  # The same scripts used on USC CARC: a real AI model on CPU in an Apptainer container.
+  cpu-llm:
+    runs-on: ubuntu-24.04  # the Apptainer package does not install on newer images
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - uses: eWaterCycle/setup-apptainer@v2
+      - uses: actions/cache@v4
+        with: {path: data/carc, key: "carc-${{ hashFiles('scripts/carc/env.sh') }}"}
+      - run: ./scripts/carc/setup.sh
+      - name: Every demo case is correct and the model explains each settled failure
+        run: bash scripts/carc/inferops.job eval
+        env: {OUTPUT: evaluation/results/carc-cpu-ci.json, MIN_EXPLANATIONS: "12"}
+      - name: Serve mode answers with the web page
+        run: |
+          bash scripts/carc/inferops.job > serve.log 2>&1 &
+          for _ in $(seq 1 90); do grep -q "is running on" serve.log && break; sleep 1; done
+          cat serve.log
+          port=$(sed -n 's/.*-L 8081:localhost:\([0-9]*\).*/\1/p' serve.log)
+          curl -sf "http://127.0.0.1:$port/" | grep -q "InferOps Copilot"
+          kill %1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: cpu-llm-results, path: evaluation/results/carc-cpu-ci.json}
+
   kind-e2e:
     runs-on: ubuntu-latest
-    needs: [backend]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -58,5 +84,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: kind-e2e-results, path: evaluation/results/kind-e2e-ci.json}
+      - name: Record demo fixtures from the live scenarios
+        run: .venv/bin/python scripts/capture_fixtures.py
+      - uses: actions/upload-artifact@v4
+        with: {name: demo-fixtures, path: backend/app/agent/fixtures}
       - if: failure()
         run: kubectl get pods,events -n inferops-demo && kubectl logs -n inferops-demo deploy/inferops-backend --tail=200

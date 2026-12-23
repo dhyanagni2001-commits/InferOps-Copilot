@@ -9,6 +9,9 @@ if [[ ! -x .venv/bin/uvicorn ]]; then
 fi
 [[ -f data/docs-index.json ]] || .venv/bin/python -m ingestion.build_index
 
+# Values already set in the shell win over .env.
+if [[ -f .env ]]; then export UVICORN_ENV_FILE=.env; fi
+
 .venv/bin/uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8081 --reload --reload-dir backend &
 api_pid=$!
 npm --prefix frontend run dev &

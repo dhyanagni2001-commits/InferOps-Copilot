@@ -29,8 +29,9 @@ def test_index_built_by_another_model_is_rejected(tmp_path):
         LocalVectorStore(str(tmp_path / "i.json"), HashEmbedder(256)).search("q")
 
 
-def test_missing_index_returns_nothing(tmp_path):
-    assert LocalVectorStore(str(tmp_path / "missing.json"), HashEmbedder()).search("q") == []
+def test_missing_index_is_reported(tmp_path):
+    with pytest.raises(FileNotFoundError, match="make index"):
+        LocalVectorStore(str(tmp_path / "missing.json"), HashEmbedder()).search("q")
 
 
 def test_chunks_follow_sections():

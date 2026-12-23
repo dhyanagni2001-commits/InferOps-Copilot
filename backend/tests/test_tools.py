@@ -1,6 +1,10 @@
+import dataclasses
+import json
+
 import pytest
 
-from app.agent.kubectl import CommandResult, FixtureRunner, KubectlRunner, command_shape, fixture_for
+from app.agent import kubectl
+from app.agent.kubectl import CommandResult, FixtureRunner, KubectlRunner, command_shape
 from app.agent.tools import ToolRunner, ToolStarted
 from app.agent.tools.pod_events import normalize_events, summarize_events
 from app.agent.tools.pod_logs import bound_logs, error_lines
@@ -30,7 +34,9 @@ def test_pod_summary_keeps_last_termination_reason():
 def test_selectors_for_workloads_and_services():
     assert label_selector({"kind": "Deployment", "spec": {"selector": {"matchLabels": {"tier": "api", "app": "m"}}}}) == "app=m,tier=api"
     assert label_selector({"kind": "Service", "spec": {"selector": {"app": "m"}}}) == "app=m"
-    assert label_selector({"kind": "Deployment", "spec": {"selector": {"matchExpressions": [{"key": "a"}]}}}) == ""
+    expressions = [{"key": "a", "operator": "In", "values": ["x", "y"]}, {"key": "b", "operator": "NotIn", "values": ["z"]},
+                   {"key": "c", "operator": "Exists"}, {"key": "d", "operator": "DoesNotExist"}]
+    assert label_selector({"kind": "Deployment", "spec": {"selector": {"matchExpressions": expressions}}}) == "a in (x,y),b notin (z),c,!d"
 
 
 def test_events_sorted_bounded_and_summarized():
@@ -68,10 +74,19 @@ async def test_kubectl_runner_refuses_mutating_verbs():
         await KubectlRunner().run(["delete", "pod", "x"])
 
 
-def test_fixture_selection_by_name_then_keywords():
-    assert fixture_for("broken-image", "anything") == "broken-image"
-    assert fixture_for("inference-demo", "Why is the readiness probe failing?") == "broken-readiness"
-    assert fixture_for("inference-demo", "Why does it keep restarting?") == "oom-demo"
+async def test_unknown_demo_workload_is_an_error_not_another_scenario():
+    result = await FixtureRunner("my-app").run(["get", "deployment", "my-app"])
+    assert "my-app" in result.error and "oom-demo" in result.error
+
+
+async def test_oversized_or_unstartable_kubectl_output_is_an_error(monkeypatch, tmp_path):
+    fake = tmp_path / "kubectl"
+    fake.write_text("#!/bin/sh\necho '{\"items\": []}'\n")
+    monkeypatch.setattr(kubectl, "settings", dataclasses.replace(kubectl.settings, kubectl_path=str(fake), max_tool_output_bytes=5))
+    assert "could not be started" in (await KubectlRunner().run(["get", "pods"])).error
+    fake.chmod(0o755)
+    assert "more than 5 bytes" in (await KubectlRunner().run(["get", "pods"])).error
+    assert (await KubectlRunner().run(["logs", "p"])).text == " []}\n"
 
 
 class CountingRunner:
@@ -98,22 +113,38 @@ async def test_logs_skipped_for_containers_that_never_started():
     assert not [step for step in steps if isinstance(step, Evidence) and step.source == "pod_logs"]
 
 
-class FlakyLogs:
-    """kubectl prints this (exit 0) while a crashed container is being replaced."""
+class CrashingRunner:
+    """A crash loop in which Kubernetes kept the logs of only one of the two latest runs."""
 
-    def __init__(self):
-        self.log_calls = 0
+    def __init__(self, state, kept):
+        self.state, self.kept, self.log_calls = state, kept, []
 
     async def run(self, args):
         if args[0] == "logs":
-            self.log_calls += 1
-            return CommandResult(text="unable to retrieve container logs for containerd://x" if self.log_calls == 1 else "boom\n")
+            run = "previous" if "--previous" in args else "current"
+            self.log_calls.append(run)
+            return CommandResult(text="boom\n" if run == self.kept else "unable to retrieve container logs for containerd://x")
+        if args[1] == "pods":
+            status = {"name": "api", "ready": False, "restartCount": 3, "state": {self.state: {}}}
+            pod = {"metadata": {"name": "p"}, "spec": {"containers": [{"name": "api"}]}, "status": {"containerStatuses": [status]}}
+            return CommandResult(text=json.dumps({"items": [pod]}))
         return await FixtureRunner("crashloop-demo").run(args)
 
 
-async def test_unavailable_logs_are_retried_once():
-    runner = FlakyLogs()
+@pytest.mark.parametrize("state, kept, calls", [
+    ("terminated", "current", ["current"]),
+    ("waiting", "current", ["current"]),
+    ("running", "previous", ["previous"]),
+    ("running", "current", ["previous", "current"]),
+    ("waiting", "previous", ["current", "previous"]),
+    ("waiting", "neither", ["current", "previous"]),
+])
+async def test_logs_come_from_the_run_that_failed(state, kept, calls):
+    runner = CrashingRunner(state, kept)
     request = DiagnoseRequest(question="why?", namespace="inferops-demo", workload=Workload(kind="Deployment", name="crashloop-demo"))
     logs = [step async for step in ToolRunner(runner).collect(request) if isinstance(step, Evidence) and step.source == "pod_logs"]
-    assert runner.log_calls == 2
-    assert logs[0].data["lines"] == ["boom"] and logs[0].error is None
+    assert runner.log_calls == calls
+    if kept == "neither":
+        assert "unable to retrieve" in logs[0].error
+    else:
+        assert logs[0].data["lines"] == ["boom"] and logs[0].data["previous"] == (kept == "previous")

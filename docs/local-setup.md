@@ -17,7 +17,7 @@ make index
 DEMO_MODE=false K8S_ALLOWED_NAMESPACES=inferops-demo .venv/bin/uvicorn app.main:app --app-dir backend --port 8081
 ```
 
-The process uses your current kubeconfig context, so use one with read-only access. `./scripts/run-scenario.sh all` creates the eight controlled failures in `inferops-demo`, and `make eval` scores them.
+The process uses your current kubeconfig context, so use one with read-only access. `./scripts/run-scenario.sh all` creates the controlled scenarios in `inferops-demo`, and `make eval` scores them.
 
 ## Full in-cluster run on kind
 

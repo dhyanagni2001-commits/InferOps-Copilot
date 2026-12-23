@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from starlette.responses import Response
 
@@ -49,3 +50,6 @@ async def metrics() -> Response:
 
 app.include_router(health_router)
 app.include_router(chat_router)
+# Single-process deployments (such as an HPC node) serve the built UI here; elsewhere nginx or Vite does. Must stay last.
+if settings.frontend_dist:
+    app.mount("/", StaticFiles(directory=settings.frontend_dist, html=True), name="ui")

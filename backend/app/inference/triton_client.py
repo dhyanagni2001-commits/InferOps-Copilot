@@ -18,12 +18,6 @@ class TritonClient:
         self.model = model or settings.triton_model
         self.http = httpx.Client(timeout=settings.tool_timeout, transport=transport)
 
-    def ready(self) -> bool:
-        try:
-            return self.http.get(f"{self.base_url}/v2/models/{self.model}/ready").status_code == 200
-        except httpx.HTTPError:
-            return False
-
     def metadata(self) -> dict[str, Any]:
         response = self.http.get(f"{self.base_url}/v2/models/{self.model}")
         response.raise_for_status()

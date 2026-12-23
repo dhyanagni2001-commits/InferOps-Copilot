@@ -1,0 +1,16 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: killed-demo, namespace: inferops-demo}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: killed-demo}}
+  template:
+    metadata: {labels: {app: killed-demo}}
+    spec:
+      containers:
+        - name: api
+          image: busybox:1.36
+          # The launcher kills its own worker, so memory is not the cause. From outside it looks like an
+          # out-of-memory kill: exit code 137 under a small memory limit.
+          command: ["sh", "-c", "echo 'starting worker'; sleep 60 & kill -9 $!; wait $!; code=$?; echo \"ERROR: worker stopped with status $code\" >&2; exit $code"]
+          resources: {requests: {memory: 16Mi}, limits: {memory: 64Mi}}
