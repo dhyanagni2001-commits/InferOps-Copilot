@@ -1,0 +1,188 @@
+{
+  "timestamp": "2026-12-23T19:33:15+00:00",
+  "git_revision": "a2d9b2e",
+  "host": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+  "backend": {
+    "version": "0.2.0",
+    "mode": "demo",
+    "allowed_namespaces": [
+      "inferops-demo"
+    ],
+    "llm_enabled": true,
+    "llm_model": "Qwen/Qwen2.5-1.5B-Instruct",
+    "embedding_backend": "hash",
+    "vector_store": "local"
+  },
+  "cases": 13,
+  "explanations": 12,
+  "metrics": {
+    "cause_accuracy": 1.0,
+    "keyword_recall": 0.962,
+    "citation_validity": 1.0,
+    "grounded": 1.0
+  },
+  "latency": {
+    "mean_ms": 5197.7,
+    "p50_ms": 4519.8,
+    "p95_ms": 8097.5,
+    "max_ms": 9082.4
+  },
+  "results": [
+    {
+      "id": "oom",
+      "expected": "oom_killed",
+      "got": "oom_killed",
+      "latency_ms": 8097.5,
+      "summary": "Container 'memory' was OOMKilled: it exceeded its memory limit (32Mi). It has restarted 5 time(s).",
+      "explanation": "The deployment keeps restarting because the container 'memory' was OOMKilled: it exceeded its memory limit (32Mi). It has restarted 5 times. To fix this, measure the container's peak memory under the same workload. Raise the memory limit above the measured peak (currently 32Mi) or reduce memory use, for example a smaller model, batch size, or context length.",
+      "cause_accuracy": 1.0,
+      "keyword_recall": 1.0,
+      "citation_validity": 1.0,
+      "grounded": 1.0
+    },
+    {
+      "id": "image-pull",
+      "expected": "image_pull_error",
+      "got": "image_pull_error",
+      "latency_ms": 9082.4,
+      "summary": "Kubernetes cannot pull image 'example.invalid/inferops/missing:never' for container 'app' (ImagePullBackOff). The registry hostname does not resolve.",
+      "explanation": "The new rollout never starts because Kubernetes cannot pull the image 'example.invalid/inferops/missing:never' for the container 'app'. The registry hostname does not resolve, resulting in an 'ErrImagePull' error. To fix this, verify the image repository, name, and tag exist in the registry. If the registry is private, attach an imagePullSecret with valid credentials.",
+      "cause_accuracy": 1.0,
+      "keyword_recall": 1.0,
+      "citation_validity": 1.0,
+      "grounded": 1.0
+    },
+    {
+      "id": "readiness",
+      "expected": "readiness_probe_failure",
+      "got": "readiness_probe_failure",
+      "latency_ms": 7569.3,
+      "summary": "The pod is running but not Ready because its readiness probe fails: Readiness probe failed: HTTP probe failed with statuscode: 404. Services will not send it traffic.",
+      "explanation": "Pods are running but receive no traffic because the readiness probe is failing. The readiness probe is configured to check if the containers are ready, but it is failing with a status code of 404. This indicates that the readiness probe is unable to reach the endpoint it is checking, likely because the endpoint is not accessible or the probe path and port do not match the app's serving path.",
+      "cause_accuracy": 1.0,
+      "keyword_recall": 1.0,
+      "citation_validity": 1.0,
+      "grounded": 1.0
+    },
+    {
+      "id": "service-port",
+      "expected": "service_port_mismatch",
+      "got": "service_port_mismatch",
+      "latency_ms": 3670.5,
+      "summary": "Service broken-service forwards port 80 to targetPort 9999, but the selected containers expose 80. Connections will be refused unless the app listens there undeclared.",
+      "explanation": "The service forwards port 80 to targetPort 9999, but the selected containers expose 80. Connections will be refused unless the app listens there undeclared.",
+      "cause_accuracy": 1.0,
+      "keyword_recall": 1.0,
+      "citation_validity": 1.0,
+      "grounded": 1.0
+    },
+    {
+      "id": "crash-loop",
+      "expected": "crash_loop",
+      "got": "crash_loop",
+      "latency_ms": 7030.1,
+      "summary": "Container 'api' keeps exiting with code 3 and Kubernetes is backing off restarts (5 so far). Last log line: \"ERROR: MODEL_PATH environment variable is required\"",
+      "explanation": "The container 'api' keeps exiting with code 3, indicating an error in the startup process. The Kubernetes is backing off restarts because the container is not ready. The last log line indicates that the 'MODEL_PATH' environment variable is required. The recommended fix is to read the failed container's logs for the startup error, check the container command, arguments, and required environment variables.",
+      "cause_accuracy": 1.0,
+      "keyword_recall": 1.0,
+      "citation_validity": 1.0,
+      "grounded": 1.0
+    },
+    {
+      "id": "unschedulable",
+      "expected": "unschedulable",
+      "got": "unschedulable",
+      "latency_ms": 6586.3,
+      "summary": "Pod unschedulable-demo-656d7c866c-jlnbw is Pending because the scheduler cannot place it: 0/1 nodes are available: 1 Insufficient cpu, 1 Insufficient memory. preemption: 0/1 nodes are available: 1 Preemption is not helpful for scheduling.",
+      "explanation": "The pod has been pending because the scheduler cannot place it due to insufficient cpu and memory resources on the nodes. Preemption is not helpful for scheduling. To fix this, compare the pod's resource requests with the allocatable node capacity. Check node taints, tolerations, node selectors, and affinity rules.",
+      "cause_accuracy": 1.0,
+      "keyword_recall": 1.0,
+      "citation_validity": 1.0,
+      "grounded": 1.0
+    },
+    {
+      "id": "missing-config",
+      "expected": "config_error",
+      "got": "config_error",
+      "latency_ms": 4209.8,
+      "summary": "Container 'api' cannot be created: configmap \"model-api-config\" not found.",
+      "explanation": "The container 'api' cannot be created because the configmap 'model-api-config' is not found. To fix this, create the referenced ConfigMap or Secret, or fix the reference in the pod spec. Check key names used by env valueFrom and volume items.",
+      "cause_accuracy": 1.0,
+      "keyword_recall": 1.0,
+      "citation_validity": 1.0,
+      "grounded": 1.0
+    },
+    {
+      "id": "healthy",
+      "expected": "healthy",
+      "got": "healthy",
+      "latency_ms": 8.3,
+      "summary": "No failure detected: pod healthy-demo-756885c8b-j25dj is Ready with no container restarts. 1 earlier warning event(s), such as 'Unhealthy', did not persist.",
+      "explanation": null,
+      "cause_accuracy": 1.0,
+      "keyword_recall": 1.0,
+      "citation_validity": 1.0,
+      "grounded": 1.0
+    },
+    {
+      "id": "init-failure",
+      "expected": "crash_loop",
+      "got": "crash_loop",
+      "latency_ms": 6947.2,
+      "summary": "Container 'download-model' keeps exiting with code 4 and Kubernetes is backing off restarts (3 so far). No useful logs from the failed container were available, so the exit reason is not shown.",
+      "explanation": "The app is stuck and never starts because the container 'download-model' keeps exiting with code 4, causing Kubernetes to back off restarts. No useful logs from the failed container were available, so the exit reason is not shown. To fix this, read the failed container's logs for the startup error. Check the container command, arguments, and required environment variables.",
+      "cause_accuracy": 1.0,
+      "keyword_recall": 0.5,
+      "citation_validity": 1.0,
+      "grounded": 1.0
+    },
+    {
+      "id": "missing-volume",
+      "expected": "volume_mount_error",
+      "got": "volume_mount_error",
+      "latency_ms": 4519.8,
+      "summary": "Pod volume-demo-7ddb9b779c-kph8m cannot start because a volume cannot be mounted: MountVolume.SetUp failed for volume \"settings\" : configmap \"model-settings\" not found",
+      "explanation": "The container is stuck creating because the volume 'settings' cannot be mounted because the configmap 'model-settings' is not found.",
+      "cause_accuracy": 1.0,
+      "keyword_recall": 1.0,
+      "citation_validity": 1.0,
+      "grounded": 1.0
+    },
+    {
+      "id": "pods-not-created",
+      "expected": "replica_creation_failure",
+      "got": "replica_creation_failure",
+      "latency_ms": 3168.5,
+      "summary": "Kubernetes cannot create pods for blocked-demo: pods \"blocked-demo-54bc96847f-\" is forbidden: error looking up service account inferops-demo/missing-account: serviceaccount \"missing-account\" not found",
+      "explanation": "Kubernetes cannot create pods for blocked-demo because the service account 'missing-account' does not exist in the namespace inferops-demo.",
+      "cause_accuracy": 1.0,
+      "keyword_recall": 1.0,
+      "citation_validity": 1.0,
+      "grounded": 1.0
+    },
+    {
+      "id": "scaled-to-zero",
+      "expected": "scaled_to_zero",
+      "got": "scaled_to_zero",
+      "latency_ms": 2996.6,
+      "summary": "idle-demo has no pods because it is scaled to zero replicas.",
+      "explanation": "The workload idle-demo has no pods because it is scaled to zero replicas. Recommended fix: Scale the workload up if it should be running, and check for an autoscaler that set it to zero.",
+      "cause_accuracy": 1.0,
+      "keyword_recall": 1.0,
+      "citation_validity": 1.0,
+      "grounded": 1.0
+    },
+    {
+      "id": "evicted",
+      "expected": "evicted",
+      "got": "evicted",
+      "latency_ms": 3683.8,
+      "summary": "Pod evicted-demo was evicted by its node: Usage of EmptyDir volume \"scratch\" exceeds the limit \"1Mi\". ",
+      "explanation": "The pod disappeared from its node because the node exceeded the limit on the usage of an EmptyDir volume named 'scratch'. The pod was evicted due to this resource constraint.",
+      "cause_accuracy": 1.0,
+      "keyword_recall": 1.0,
+      "citation_validity": 1.0,
+      "grounded": 1.0
+    }
+  ]
+}

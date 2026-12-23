@@ -31,7 +31,7 @@ flowchart LR
 1. **Read.** The backend runs a fixed set of read-only `kubectl` commands.
 2. **Diagnose.** Plain rules, not AI, decide the cause. Each answer points to the evidence it used.
 3. **Look up.** It searches a small set of troubleshooting guides in [`knowledge/`](knowledge/).
-4. **Explain (optional).** An AI model can rewrite the explanation. If it cites evidence that does not exist, its answer is thrown away and the rule-based one is used.
+4. **Explain (optional).** An AI model adds a short explanation in plain words. It never changes the cause or the advice, and its text is thrown away if it cites evidence that does not exist.
 
 ## What it can detect
 
@@ -56,28 +56,31 @@ If the evidence is unclear, it says so instead of guessing.
 - **Backend** (Python, FastAPI): collects evidence, runs the rules, and streams progress live. It has login tokens, rate limits, and timeouts.
 - **Frontend** (React): shows each step, the cause, the evidence, and commands to copy.
 - **Document search**: a simple offline search, or better AI embeddings served by NVIDIA Triton and stored in Qdrant.
-- **AI explanations**: optional, using a model served by vLLM.
+- **AI explanations**: optional, using a small open model (Qwen2.5-1.5B) served by llama.cpp on a CPU or vLLM on a GPU.
+- **USC CARC setup**: one Slurm job that runs everything on a CPU node.
 - **Kubernetes deployment**: read-only permissions, network rules, and setups for a local (kind) or GPU cluster.
-- **Test scenarios**: eight intentionally broken or healthy apps used to check the answers.
-- **Automated checks**: GitHub Actions runs the backend, browser, and real-cluster tests.
+- **Test scenarios**: 13 intentionally broken or healthy apps used to check the answers.
+- **Automated checks**: GitHub Actions runs the backend, browser, real-cluster, and real AI model tests.
 
 ## Results
 
 | Check | Result |
 |---|---|
-| Correct cause on a real local cluster | 9 of 9 cases |
+| Correct cause on a real test cluster | 14 of 14 cases |
 | Right guide ranked first, simple search | 59% of 32 questions |
 | Right guide ranked first, Triton embeddings | 91% of 32 questions |
-| Typical answer time on the local cluster | about 0.1 seconds |
+| AI explanation accepted (real model, 4 CPUs) | 12 of 12 failures, about 5 seconds each |
+| Typical answer time on the test cluster, without AI | about 0.1 seconds |
 
-Measured on 2026-10-15; see the [technical report](docs/technical-report.md). The volume, eviction, quota, scaled-to-zero, and init-container checks were added later and are covered by automated tests, not by a live-cluster run.
+The cluster and AI checks ran on GitHub Actions on 2026-12-23; the search results are from 2026-10-15. Details are in the [technical report](docs/technical-report.md).
 
-**Not tested yet:** AI explanations on a real GPU. That part has only been tested against a fake model server.
+**Not tested yet:** vLLM on a real GPU, and a run on CARC itself. The CARC scripts are tested on GitHub Actions with the same container tool (Apptainer).
 
-## Use it on a real cluster
+## Run it somewhere else
 
 | Goal | Command |
 |---|---|
+| Run it on USC CARC, with AI, on CPUs | See the [CARC guide](docs/carc.md) |
 | Try everything on a local test cluster (needs Docker, kind, kubectl) | `make e2e` |
 | Check your own cluster from your computer | `DEMO_MODE=false K8S_ALLOWED_NAMESPACES=my-namespace make dev` |
 | Deploy with a GPU | See [GPU deployment](docs/gpu-deployment.md) |
@@ -106,10 +109,15 @@ make test-ui    # browser tests (first time: cd frontend && npx playwright insta
 | `evaluation/` | Accuracy and speed measurements |
 | `deploy/` | Docker and Kubernetes files |
 | `scripts/` | Helper scripts |
-| `docs/` | [Architecture](docs/architecture.md), [setup](docs/local-setup.md), [evaluation](docs/evaluation-methodology.md), [demo script](docs/demo-script.md) |
+| `docs/` | [Architecture](docs/architecture.md), [setup](docs/local-setup.md), [CARC](docs/carc.md), [evaluation](docs/evaluation-methodology.md), [demo script](docs/demo-script.md) |
 
 ## Limits
 
 - It only recognizes the problems listed above.
 - Everyone shares one access token, so it suits a single team.
-- Demo mode only knows the eight recorded examples.
+- Demo mode only knows the 13 recorded examples.
+- The AI model is small, so its wording can be clumsy. Trust the cause and evidence first.
+
+## License
+
+[MIT](LICENSE)
