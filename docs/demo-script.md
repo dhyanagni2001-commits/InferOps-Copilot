@@ -9,4 +9,4 @@
 7. Show `curl localhost:8081/metrics | grep inferops_` and a JSON log line with the request ID.
 8. Close on `evaluation/results/`: 9/9 in-cluster, and the retrieval hit@1 gain from Triton embeddings.
 
-State clearly that answers are rule-based unless `USE_LLM=true` with a running vLLM.
+State clearly that the diagnosis is always rule-based; with `USE_LLM=true`, an AI model adds the "In plain words" explanation.

@@ -139,12 +139,17 @@ class ToolRunner:
         # Read the most suspicious containers first so a failing one is not hidden behind healthy sidecars.
         started.sort(key=lambda item: (item["ready"], -item["restart_count"]))
         for index, container in enumerate(started[:2], start=1):
-            previous = container["restart_count"] > 0
+            # A running container failed in its previous run; a stopped one failed in its latest, "current", run.
+            previous = container["state"] == "running" and container["restart_count"] > 0
             yield ToolStarted("pod_logs", {"pod": pod["name"], "container": container["name"], "previous": previous})
             command = ["logs", pod["name"], "-n", namespace, "-c", container["name"], f"--tail={settings.max_log_lines}"]
-            if previous:
-                command.append("--previous")
-            logs = await self._logs(command)
+            logs = await self._logs(command, previous)
+            if logs.error and container["restart_count"]:
+                # The container may have stopped or restarted since its status was read, so try the other run.
+                await asyncio.sleep(0.2)
+                other = await self._logs(command, not previous)
+                if not other.error:
+                    logs, previous = other, not previous
             lines = bound_logs(logs.text, settings.max_log_lines)
             label = "Previous" if previous else "Current"
             yield Evidence(
@@ -154,14 +159,11 @@ class ToolRunner:
                 error=logs.error,
             )
 
-    async def _logs(self, command: list[str]) -> CommandResult:
-        result = await self._kubectl(command)
-        # While a crashing container is being replaced, kubectl can exit 0 with this message instead of logs.
+    async def _logs(self, command: list[str], previous: bool) -> CommandResult:
+        result = await self._kubectl([*command, "--previous"] if previous else command)
+        # Kubernetes deletes old runs, and kubectl can then exit 0 with this message instead of logs.
         if result.text.startswith(UNAVAILABLE_LOGS):
-            await asyncio.sleep(0.2)
-            result = await self._kubectl(command)
-            if result.text.startswith(UNAVAILABLE_LOGS):
-                return CommandResult(error=result.text.strip()[:300])
+            return CommandResult(error=result.text.strip()[:300])
         return result
 
     async def _kubectl(self, args: list[str]) -> CommandResult:

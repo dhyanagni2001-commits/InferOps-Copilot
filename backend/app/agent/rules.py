@@ -252,12 +252,12 @@ def _crash_loop(facts: Facts) -> Optional[Finding]:
             state = f"keeps exiting with {code} and Kubernetes is backing off restarts ({restarts} so far)."
         else:
             state = f"exited with {code} and was not restarted."
-        actions = ["Read the previous container logs for the startup error.",
+        actions = ["Read the failed container's logs for the startup error.",
                    "Check the container command, arguments, and required environment variables.",
                    "Run the image locally with the same configuration to reproduce."]
         if exit_code == 0:
             actions.insert(0, "Exit code 0 means the command finished normally: run a long-lived process, or use a Job.")
-        previous = " --previous" if restarts else ""
+        previous = " --previous" if restarts and container["state"] == "running" else ""
         return Finding(
             "crash_loop", f"Container '{container['name']}' {state}{detail}",
             "high" if last_error and not container["ready"] else "medium", facts.ids(facts.status, logs), actions,
