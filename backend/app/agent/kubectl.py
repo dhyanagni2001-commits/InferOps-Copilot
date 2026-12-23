@@ -25,12 +25,7 @@ class CommandResult:
     error: Optional[str] = None
 
     def json(self) -> dict[str, Any]:
-        if self.error:
-            return {}
-        try:
-            return json.loads(self.text)
-        except json.JSONDecodeError:
-            return {}
+        return json.loads(self.text) if not self.error else {}
 
 
 class CommandRunner(Protocol):
@@ -67,6 +62,8 @@ class KubectlRunner:
             raise
         except FileNotFoundError:
             return CommandResult(error="kubectl is not installed or is not on PATH")
+        except OSError as exc:
+            return CommandResult(error=f"kubectl could not be started: {exc.strerror}")
         finally:
             TOOL_DURATION.labels(command=shape).observe(time.perf_counter() - started)
 
@@ -74,7 +71,11 @@ class KubectlRunner:
             message = stderr.decode(errors="replace").strip()[-500:]
             logger.warning("kubectl_failed", extra={"command": shape, "error": message})
             return CommandResult(error=message or f"kubectl exited with {process.returncode}")
-        text = stdout[: settings.max_tool_output_bytes].decode(errors="replace")
+        limit = settings.max_tool_output_bytes
+        if len(stdout) > limit and args[0] == "get":
+            # Truncated JSON cannot be parsed and must not look like an empty result.
+            return CommandResult(error=f"kubectl {shape} returned more than {limit} bytes")
+        text = stdout[-limit:].decode(errors="replace")
         logger.info("kubectl_completed", extra={"command": shape, "bytes": len(text)})
         return CommandResult(text=text)
 
@@ -122,16 +123,17 @@ class FixtureRunner:
     """Replay recorded kubectl output for one scenario, keyed by command shape."""
 
     def __init__(self, scenario: str) -> None:
-        payload = json.loads((FIXTURE_DIR / f"{scenario}.json").read_text())
+        path = FIXTURE_DIR / f"{scenario}.json"
         self.scenario = scenario
         self.calls: dict[str, list[dict[str, Any]]] = {}
-        for call in payload["calls"]:
+        for call in json.loads(path.read_text())["calls"] if path.exists() else []:
             self.calls.setdefault(call["shape"], []).append(call)
 
     async def run(self, args: list[str]) -> CommandResult:
         recorded = self.calls.get(command_shape(args))
         if not recorded:
-            return CommandResult(error=f"no recorded output for kubectl {command_shape(args)}")
+            return CommandResult(error=f"'{self.scenario}' has no recorded '{command_shape(args)}' output in demo mode. "
+                                       f"Recorded workloads: {', '.join(available_fixtures())}")
         # Repeated shapes (for example several log calls) replay in recorded order.
         call = recorded.pop(0) if len(recorded) > 1 else recorded[0]
         return CommandResult(text=call["text"], error=call["error"])
@@ -139,26 +141,3 @@ class FixtureRunner:
 
 def available_fixtures() -> list[str]:
     return sorted(path.stem for path in FIXTURE_DIR.glob("*.json"))
-
-
-# Workload names used by the controlled scenarios, plus question keywords for free-form demo names.
-_KEYWORD_FIXTURES = [
-    (("image", "pull", "registry"), "broken-image"),
-    (("readiness", "ready", "probe"), "broken-readiness"),
-    (("service", "port", "endpoint", "traffic"), "broken-service"),
-    (("pending", "schedul", "capacity"), "unschedulable-demo"),
-    (("config", "secret", "configmap"), "missing-config"),
-    (("crash", "exit", "error log"), "crashloop-demo"),
-    (("healthy", "fine", "working"), "healthy-demo"),
-]
-
-
-def fixture_for(workload_name: str, question: str) -> str:
-    fixtures = set(available_fixtures())
-    if workload_name in fixtures:
-        return workload_name
-    lowered = question.lower()
-    for keywords, fixture in _KEYWORD_FIXTURES:
-        if fixture in fixtures and any(word in lowered for word in keywords):
-            return fixture
-    return "oom-demo"

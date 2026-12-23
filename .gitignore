@@ -11,4 +11,5 @@ frontend/playwright-report/
 data/
 model_repository/
 evaluation/results/latest.json
+inferops-*.log
 .DS_Store

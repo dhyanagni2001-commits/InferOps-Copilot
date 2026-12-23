@@ -17,9 +17,10 @@ Every observation is an `Evidence` record: `id`, `source` (the tool name), `titl
 
 | ID | Tool | Contents |
 |---|---|---|
-| `workload-1` | get_workload | Only produced when the workload cannot be read |
+| `workload-1` | get_workload | Desired and ready replicas and any replica-creation failure, or the error when the workload cannot be read |
+| `endpoints-1` | service_inspect | Only produced when EndpointSlices cannot be read |
 | `service-1` | service_inspect | Ports, selector, matched and ready pods, container ports, mismatches, EndpointSlice readiness |
-| `status-1` | pod_status | Least healthy pod: phase, conditions, per-container state, last termination, limits, probes |
+| `status-1` | pod_status | Least healthy active pod: phase, conditions, state of each main and unfinished init container, last termination, limits, probes. Evicted, finished, and terminating pods are ignored while others exist |
 | `event-1` | pod_events | Up to 15 most recent events for that pod |
 | `logs-N` | pod_logs | Bounded current or previous logs per container, plus extracted error lines |
 | `doc-N` | search_docs | Runbook chunks with upstream URL and similarity score |
@@ -30,7 +31,7 @@ The evidence needed for these failure classes is always the same small set, so l
 
 ## Demo mode
 
-`FixtureRunner` replays kubectl output recorded from real scenarios (`scripts/capture_fixtures.py`, stored in `backend/app/agent/fixtures/`). Demo mode therefore runs exactly the same normalization, rules, retrieval, and streaming code as cluster mode. Only the subprocess is replaced. Diagnoses in demo mode carry a limitation saying so.
+`FixtureRunner` replays kubectl output recorded from real scenarios (`scripts/capture_fixtures.py`, stored in `backend/app/agent/fixtures/`). Demo mode therefore runs exactly the same normalization, rules, retrieval, and streaming code as cluster mode. Only the subprocess is replaced. A workload without a recording returns `evidence_unavailable`. Diagnoses in demo mode carry a limitation saying so.
 
 ## Retrieval consistency
 
@@ -41,9 +42,11 @@ The evidence needed for these failure classes is always the same small set, so l
 | Failure | Behavior |
 |---|---|
 | kubectl error or timeout on one call | That evidence record carries `error`; other evidence and rules continue |
-| Workload not found or forbidden | `evidence_unavailable` with the API error |
+| Workload or its pods cannot be read | `evidence_unavailable` with the API error; never reported as "no pods" |
+| kubectl output too large or not valid JSON | Treated as an error, not as an empty result |
 | Previous logs unavailable | One retry, then a logs error; the crash-loop summary says the logs could not be retrieved |
 | Retrieval, Triton, or Qdrant down | Diagnosis returned without docs, plus a limitation |
 | vLLM down, slow, or invalid output | Rule diagnosis returned, plus a limitation |
-| Overall deadline exceeded | SSE `error` event |
+| Documentation index missing | Diagnosis returned without docs, plus a limitation |
+| Overall deadline, or the wait for a free slot, exceeded | SSE `error` event |
 | Client disconnects | Generator cancelled, kubectl subprocess killed |

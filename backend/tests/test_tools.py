@@ -1,6 +1,9 @@
+import dataclasses
+
 import pytest
 
-from app.agent.kubectl import CommandResult, FixtureRunner, KubectlRunner, command_shape, fixture_for
+from app.agent import kubectl
+from app.agent.kubectl import CommandResult, FixtureRunner, KubectlRunner, command_shape
 from app.agent.tools import ToolRunner, ToolStarted
 from app.agent.tools.pod_events import normalize_events, summarize_events
 from app.agent.tools.pod_logs import bound_logs, error_lines
@@ -30,7 +33,9 @@ def test_pod_summary_keeps_last_termination_reason():
 def test_selectors_for_workloads_and_services():
     assert label_selector({"kind": "Deployment", "spec": {"selector": {"matchLabels": {"tier": "api", "app": "m"}}}}) == "app=m,tier=api"
     assert label_selector({"kind": "Service", "spec": {"selector": {"app": "m"}}}) == "app=m"
-    assert label_selector({"kind": "Deployment", "spec": {"selector": {"matchExpressions": [{"key": "a"}]}}}) == ""
+    expressions = [{"key": "a", "operator": "In", "values": ["x", "y"]}, {"key": "b", "operator": "NotIn", "values": ["z"]},
+                   {"key": "c", "operator": "Exists"}, {"key": "d", "operator": "DoesNotExist"}]
+    assert label_selector({"kind": "Deployment", "spec": {"selector": {"matchExpressions": expressions}}}) == "a in (x,y),b notin (z),c,!d"
 
 
 def test_events_sorted_bounded_and_summarized():
@@ -68,10 +73,19 @@ async def test_kubectl_runner_refuses_mutating_verbs():
         await KubectlRunner().run(["delete", "pod", "x"])
 
 
-def test_fixture_selection_by_name_then_keywords():
-    assert fixture_for("broken-image", "anything") == "broken-image"
-    assert fixture_for("inference-demo", "Why is the readiness probe failing?") == "broken-readiness"
-    assert fixture_for("inference-demo", "Why does it keep restarting?") == "oom-demo"
+async def test_unknown_demo_workload_is_an_error_not_another_scenario():
+    result = await FixtureRunner("my-app").run(["get", "deployment", "my-app"])
+    assert "my-app" in result.error and "oom-demo" in result.error
+
+
+async def test_oversized_or_unstartable_kubectl_output_is_an_error(monkeypatch, tmp_path):
+    fake = tmp_path / "kubectl"
+    fake.write_text("#!/bin/sh\necho '{\"items\": []}'\n")
+    monkeypatch.setattr(kubectl, "settings", dataclasses.replace(kubectl.settings, kubectl_path=str(fake), max_tool_output_bytes=5))
+    assert "could not be started" in (await KubectlRunner().run(["get", "pods"])).error
+    fake.chmod(0o755)
+    assert "more than 5 bytes" in (await KubectlRunner().run(["get", "pods"])).error
+    assert (await KubectlRunner().run(["logs", "p"])).text == " []}\n"
 
 
 class CountingRunner:

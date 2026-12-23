@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { diagnose } from "../services/api.js";
 import DiagnosticSteps from "./DiagnosticSteps.jsx";
 import EvidencePanel from "./EvidencePanel.jsx";
@@ -12,6 +12,11 @@ const SCENARIOS = [
   { label: "Crash loop", kind: "Deployment", name: "crashloop-demo", question: "Why is the model API crash looping?" },
   { label: "Pending", kind: "Deployment", name: "unschedulable-demo", question: "The pod has been pending for a while." },
   { label: "Missing config", kind: "Deployment", name: "missing-config", question: "Container never starts after the config change." },
+  { label: "Setup step", kind: "Deployment", name: "init-demo", question: "The app is stuck and never starts. Why?" },
+  { label: "Missing volume", kind: "Deployment", name: "volume-demo", question: "The container is stuck creating. What is missing?" },
+  { label: "No pods", kind: "Deployment", name: "blocked-demo", question: "The deployment has no pods at all. Why?" },
+  { label: "Scaled to zero", kind: "Deployment", name: "idle-demo", question: "Nothing is running. Is it broken?" },
+  { label: "Evicted", kind: "Pod", name: "evicted-demo", question: "The pod disappeared from its node. What happened?" },
   { label: "Healthy", kind: "Deployment", name: "healthy-demo", question: "Users report errors. Is this deployment broken?" },
 ];
 
@@ -32,6 +37,12 @@ export default function Chat({ config }) {
   const [loading, setLoading] = useState(false);
   const controller = useRef(null);
 
+  const namespaces = config?.allowed_namespaces || [];
+
+  useEffect(() => {
+    if (namespaces.length && !namespaces.includes(namespace)) setNamespace(namespaces[0]);
+  }, [config]);
+
   function pick(scenario) {
     setKind(scenario.kind); setWorkload(scenario.name); setQuestion(scenario.question);
   }
@@ -46,16 +57,16 @@ export default function Chat({ config }) {
     try {
       await diagnose({ question, namespace, workload: { kind, name: workload } }, token, (name, data) => {
         if (name === "status") setStatus(data.message);
-        if (name === "tool_started") setSteps(items => [...items, { tool: data.tool, args: data.args, state: "running" }]);
+        if (name === "tool_started") setSteps(items => [...settle(items), { tool: data.tool, args: data.args, state: "running" }]);
         if (name === "tool_result") setSteps(items => finishStep(items, data));
-        if (name === "completed") { setResult(data); setSteps(items => items.map(item => ({ ...item, state: item.state === "running" ? "done" : item.state }))); }
+        if (name === "completed") { setResult(data); setSteps(settle); }
         if (name === "error") throw new Error(data.message);
       }, abort.signal);
     } catch (requestError) {
+      setSteps(items => items.map(item => item.state === "running" ? { ...item, state: "failed" } : item));
       setError(requestError.name === "AbortError" ? "Diagnosis cancelled." : requestError.message);
     } finally {
-      if (controller.current === abort) { controller.current = null; setLoading(false); }
-      setStatus("");
+      if (controller.current === abort) { controller.current = null; setLoading(false); setStatus(""); }
     }
   }
 
@@ -63,7 +74,6 @@ export default function Chat({ config }) {
     controller.current?.abort();
   }
 
-  const namespaces = config?.allowed_namespaces || [];
   return <>
     <form className="diagnostic-form" onSubmit={submit}>
       <div className="form-heading">
@@ -98,6 +108,11 @@ export default function Chat({ config }) {
     <Message result={result} />
     <EvidencePanel evidence={result?.evidence} cited={result?.diagnosis?.evidence_ids} />
   </>;
+}
+
+// Steps run one at a time, so a new step (or the result) means the earlier ones finished.
+function settle(items) {
+  return items.map(item => item.state === "running" ? { ...item, state: "done" } : item);
 }
 
 // Evidence sources are named after the tool that produced them.

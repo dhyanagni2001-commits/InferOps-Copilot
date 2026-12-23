@@ -1,4 +1,4 @@
-"""Bounded diagnostic workflow: collect evidence, apply rules, retrieve docs, optionally synthesize.
+"""Bounded diagnostic workflow: collect evidence, apply rules, retrieve docs, optionally explain.
 
 ``stream`` yields ``(event_name, payload)`` pairs so the API can forward progress as it happens.
 """
@@ -11,8 +11,8 @@ import time
 from collections.abc import AsyncIterator
 from typing import Any, Optional
 
-from app.agent.kubectl import CommandRunner, FixtureRunner, KubectlRunner, fixture_for
-from app.agent.prompts import diagnosis_messages
+from app.agent.kubectl import CommandRunner, FixtureRunner, KubectlRunner
+from app.agent.prompts import explanation_messages
 from app.agent.rules import Finding, evaluate
 from app.agent.tools import ToolRunner, ToolStarted
 from app.config import settings
@@ -34,7 +34,14 @@ DOC_QUERIES = {
     "readiness_probe_failure": "readiness probe failed endpoints not ready",
     "service_port_mismatch": "service targetPort containerPort endpoints connection refused",
     "service_no_endpoints": "service selector labels no endpoints",
+    "volume_mount_error": "volume mount failed missing configmap secret persistent volume claim",
+    "evicted": "pod evicted node pressure memory resources",
+    "replica_creation_failure": "pods not created resource quota",
 }
+
+
+# Outcomes with no failure to explain. Asked anyway, a small model tends to invent one.
+NOT_EXPLAINED = {"healthy", "unknown", "evidence_unavailable"}
 
 
 class DiagnosticWorkflow:
@@ -56,7 +63,7 @@ class DiagnosticWorkflow:
         started = time.perf_counter()
         mode = "demo" if self.demo_mode else "cluster"
         runner = self.runner or (
-            FixtureRunner(fixture_for(request.workload.name, request.question)) if self.demo_mode else KubectlRunner()
+            FixtureRunner(request.workload.name) if self.demo_mode else KubectlRunner()
         )
         yield "status", {"request_id": request_id, "mode": mode, "message": "Collecting Kubernetes evidence"}
 
@@ -83,16 +90,16 @@ class DiagnosticWorkflow:
             yield "tool_result", item.model_dump()
 
         diagnosis = self._rule_diagnosis(primary, findings[1:], limitations)
-        if self.use_llm:
+        if self.use_llm and primary.cause not in NOT_EXPLAINED:
             yield "status", {"request_id": request_id, "mode": mode, "message": "Generating explanation"}
-            diagnosis = await self._llm_diagnosis(request_id, request, evidence, primary, diagnosis)
+            diagnosis = await self._explain(request_id, request, evidence, primary, diagnosis)
 
         duration = time.perf_counter() - started
-        DIAGNOSES.labels(mode=mode, cause=diagnosis.cause, generated_by=diagnosis.generated_by).inc()
+        DIAGNOSES.labels(mode=mode, cause=diagnosis.cause, explained=str(diagnosis.explanation is not None).lower()).inc()
         DIAGNOSIS_DURATION.labels(mode=mode).observe(duration)
         logger.info("diagnosis_completed", extra={
             "request_id": request_id, "cause": diagnosis.cause, "evidence_count": len(evidence),
-            "generated_by": diagnosis.generated_by, "duration_ms": round(duration * 1000, 1),
+            "explained": diagnosis.explanation is not None, "duration_ms": round(duration * 1000, 1),
         })
         result = DiagnosticResult(request_id=request_id, mode=mode, duration_ms=round(duration * 1000, 1),
                                   diagnosis=diagnosis, evidence=evidence)
@@ -123,21 +130,21 @@ class DiagnosticWorkflow:
             limitations=limitations,
         )
 
-    async def _llm_diagnosis(
-        self, request_id: str, request: DiagnoseRequest, evidence: list[Evidence], primary: Finding, fallback: Diagnosis
+    async def _explain(
+        self, request_id: str, request: DiagnoseRequest, evidence: list[Evidence], primary: Finding, diagnosis: Diagnosis
     ) -> Diagnosis:
-        valid_ids = {item.id for item in evidence if not item.error}
+        """Add a model-written explanation. The cause, summary, and actions always stay rule-based."""
+        # Only the records behind the finding are sent, so the model cannot drift to unrelated ones.
+        cited = [item for item in evidence if item.id in primary.evidence_ids]
         try:
-            generated = await (self.llm or VLLMClient()).diagnose(diagnosis_messages(request, evidence, primary), valid_ids)
+            generated = await (self.llm or VLLMClient()).explain(
+                explanation_messages(request, cited, primary), {item.id for item in cited})
         except Exception as exc:
             # A model outage or invalid output must not hide the deterministic diagnosis.
             DEPENDENCY_FAILURES.labels(dependency="llm").inc()
             logger.warning("llm_fallback", extra={"request_id": request_id, "error": str(exc)[:300]})
-            return fallback.model_copy(update={
-                "limitations": fallback.limitations + [f"The instruction model was not used ({type(exc).__name__}); rule-based diagnosis returned."],
+            return diagnosis.model_copy(update={
+                "limitations": diagnosis.limitations + [f"The AI explanation is unavailable ({type(exc).__name__}); the diagnosis is not affected."],
             })
         logger.info("llm_completed", extra={"request_id": request_id, "usage": generated.get("usage")})
-        return fallback.model_copy(update={
-            "summary": generated["summary"], "evidence_ids": generated["evidence_ids"],
-            "suggested_actions": generated["suggested_actions"], "generated_by": "llm",
-        })
+        return diagnosis.model_copy(update={"explanation": generated["explanation"]})

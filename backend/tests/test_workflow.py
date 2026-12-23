@@ -1,6 +1,7 @@
 import json
 
 import httpx
+import pytest
 
 from app.agent.kubectl import FixtureRunner
 from app.agent.workflow import DiagnosticWorkflow
@@ -51,28 +52,54 @@ async def test_retrieval_outage_degrades_to_limitation():
     assert any("Documentation search unavailable" in item for item in result.diagnosis.limitations)
 
 
-async def test_llm_answer_is_used_when_citations_are_valid():
-    content = json.dumps({"summary": "Memory limit exceeded.", "evidence_ids": ["status-1", "doc-1"], "suggested_actions": ["Raise limit"]})
-    workflow = DiagnosticWorkflow(retriever=StubRetriever(), llm=llm(content), demo_mode=True, use_llm=True)
-    result = await workflow.run("r-1", request())
-    assert result.diagnosis.generated_by == "llm"
-    assert result.diagnosis.summary == "Memory limit exceeded."
-    assert result.diagnosis.cause == "oom_killed"
+def answer(ids, explanation="The app needs more memory than it is allowed."):
+    return json.dumps({"explanation": explanation, "evidence_ids": ids})
 
 
-async def test_llm_hallucinated_citation_falls_back_to_rules():
-    content = json.dumps({"summary": "x", "evidence_ids": ["status-99"], "suggested_actions": ["y"]})
-    workflow = DiagnosticWorkflow(retriever=StubRetriever(), llm=llm(content), demo_mode=True, use_llm=True)
-    result = await workflow.run("r-1", request())
-    assert result.diagnosis.generated_by == "rules"
+async def run_with_model(model: VLLMClient, name="oom-demo"):
+    return await DiagnosticWorkflow(retriever=StubRetriever(), llm=model, demo_mode=True, use_llm=True).run("r-1", request(name))
+
+
+async def test_explanation_is_added_without_changing_the_diagnosis():
+    rules = await DiagnosticWorkflow(retriever=StubRetriever(), demo_mode=True, use_llm=False).run("r-1", request())
+    result = await run_with_model(llm(answer(["status-1"])))
+    assert result.diagnosis.explanation == "The app needs more memory than it is allowed."
+    assert result.diagnosis.model_copy(update={"explanation": None}) == rules.diagnosis
+
+
+async def test_model_sees_only_the_evidence_behind_the_finding():
+    seen = {}
+
+    class Recorder:
+        async def explain(self, messages, valid_ids):
+            seen.update(prompt=messages[1]["content"], ids=valid_ids)
+            return {"explanation": "x", "evidence_ids": ["status-1"]}
+
+    await run_with_model(Recorder())
+    assert seen["ids"] == {"status-1"}
+    assert '"status-1"' in seen["prompt"] and "doc-1" not in seen["prompt"]
+
+
+@pytest.mark.parametrize("content", [
+    answer(["status-99"]), answer(["doc-1"]), answer([]), answer(["status-1"], " "), "not json", "[]",
+])
+async def test_unusable_model_output_is_dropped(content):
+    result = await run_with_model(llm(content))
+    assert result.diagnosis.cause == "oom_killed" and result.diagnosis.explanation is None
     assert any("InvalidModelOutput" in item for item in result.diagnosis.limitations)
 
 
-async def test_llm_outage_falls_back_to_rules():
-    workflow = DiagnosticWorkflow(retriever=StubRetriever(), llm=llm("", status=503), demo_mode=True, use_llm=True)
-    result = await workflow.run("r-1", request())
-    assert result.diagnosis.generated_by == "rules"
+async def test_model_outage_keeps_the_diagnosis():
+    result = await run_with_model(llm("", status=503))
+    assert result.diagnosis.cause == "oom_killed" and result.diagnosis.explanation is None
     assert any("HTTPStatusError" in item for item in result.diagnosis.limitations)
+
+
+@pytest.mark.parametrize("name, cause", [("healthy-demo", "healthy"), ("my-app", "evidence_unavailable")])
+async def test_model_is_not_asked_when_there_is_no_failure_to_explain(name, cause):
+    result = await run_with_model(llm(answer(["status-1"])), name)
+    assert result.diagnosis.cause == cause and result.diagnosis.explanation is None
+    assert not any("AI explanation" in item for item in result.diagnosis.limitations)
 
 
 async def test_injected_runner_is_used_for_cluster_mode():

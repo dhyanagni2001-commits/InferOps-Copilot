@@ -1,10 +1,15 @@
 # Controlled scenario catalog: manifest, workload to diagnose, and the expected root cause.
 scenarios:
-  - {name: oom-killed, file: oom-killed.yaml, kind: Deployment, workload: oom-demo, cause: oom_killed}
-  - {name: image-pull-error, file: image-pull-error.yaml, kind: Deployment, workload: broken-image, cause: image_pull_error}
-  - {name: readiness-probe-error, file: readiness-probe-error.yaml, kind: Deployment, workload: broken-readiness, cause: readiness_probe_failure}
-  - {name: service-port-mismatch, file: service-port-mismatch.yaml, kind: Service, workload: broken-service, app: port-demo, cause: service_port_mismatch}
-  - {name: crash-loop, file: crash-loop.yaml, kind: Deployment, workload: crashloop-demo, cause: crash_loop}
-  - {name: unschedulable, file: unschedulable.yaml, kind: Deployment, workload: unschedulable-demo, cause: unschedulable}
-  - {name: missing-config, file: missing-config.yaml, kind: Deployment, workload: missing-config, cause: config_error}
-  - {name: healthy, file: healthy.yaml, kind: Deployment, workload: healthy-demo, cause: healthy}
+  - {name: oom-killed, kind: Deployment, workload: oom-demo, cause: oom_killed}
+  - {name: image-pull-error, kind: Deployment, workload: broken-image, cause: image_pull_error}
+  - {name: readiness-probe-error, kind: Deployment, workload: broken-readiness, cause: readiness_probe_failure}
+  - {name: service-port-mismatch, kind: Service, workload: broken-service, app: port-demo, cause: service_port_mismatch}
+  - {name: crash-loop, kind: Deployment, workload: crashloop-demo, cause: crash_loop}
+  - {name: unschedulable, kind: Deployment, workload: unschedulable-demo, cause: unschedulable}
+  - {name: missing-config, kind: Deployment, workload: missing-config, cause: config_error}
+  - {name: healthy, kind: Deployment, workload: healthy-demo, cause: healthy}
+  - {name: init-failure, kind: Deployment, workload: init-demo, cause: crash_loop}
+  - {name: missing-volume, kind: Deployment, workload: volume-demo, cause: volume_mount_error}
+  - {name: pods-not-created, kind: Deployment, workload: blocked-demo, cause: replica_creation_failure}
+  - {name: scaled-to-zero, kind: Deployment, workload: idle-demo, cause: scaled_to_zero}
+  - {name: evicted, kind: Pod, workload: evicted-demo, cause: evicted}
