@@ -4,13 +4,26 @@
 
 **Ask why a Kubernetes app is broken and get the cause, the proof, and what to do next.**
 
-When an app fails on Kubernetes, you normally run several `kubectl` commands and piece the answer together yourself. InferOps Copilot does that for you. It reads the app's status, events, and logs, works out what went wrong, and shows the exact evidence behind its answer. It never changes anything in your cluster.
+## What is this?
+
+Kubernetes is a system that runs apps on many computers. When an app breaks there, an engineer has to run several commands and piece the clues together.
+
+InferOps Copilot does that detective work. You ask, "Why is this app broken?" It collects the clues, works out the cause, and shows the proof. It only looks: it never changes anything.
+
+**Example**
+
+| | |
+|---|---|
+| **You ask** | Why does this app keep restarting? |
+| **It finds** | The app was allowed 32 MB of memory and tried to use more, so it was stopped. It has restarted 5 times. |
+| **It shows** | The exact status record that proves it |
+| **It suggests** | Measure how much memory the app needs, then raise the limit or use less |
 
 <p align="center"><img src="docs/images/diagnosis.png" alt="InferOps diagnosing a crash-looping deployment, with the cause, evidence, and suggested commands" width="720"></p>
 
 ## Try it
 
-You need Python 3.10+ and Node 22+. You do not need a cluster: demo mode replays output recorded from real failures.
+You need Python 3.10+ and Node 22+. You do not need Kubernetes or an AI model: demo mode replays failures recorded from a real cluster.
 
 ```bash
 make install
@@ -25,13 +38,27 @@ With Docker instead: `docker compose up --build`, then open http://localhost:808
 
 ```mermaid
 flowchart LR
-    A["You ask a question"] --> B["Read status, events, logs"] --> C["Rules find the cause"] --> D["Look up matching runbooks"] --> E["Answer with evidence"]
+    A["1. You ask"] --> B["2. Collect clues"] --> C["3. Find the cause"] --> D["4. Look up guides"] --> E["5. Explain in plain words"] --> F["Answer with proof"]
 ```
 
-1. **Read.** The backend runs a fixed set of read-only `kubectl` commands.
-2. **Diagnose.** Plain rules, not AI, decide the cause. Each answer points to the evidence it used.
-3. **Look up.** It searches a small set of troubleshooting guides in [`knowledge/`](knowledge/).
-4. **Explain (optional).** An AI model adds a short explanation in plain words. It never changes the cause or the advice, and its text is thrown away if it cites evidence that does not exist.
+1. **You ask** a question on the web page and name the app.
+2. **Collect clues.** The backend reads the app's status, recent events, and logs, using read-only commands.
+3. **Find the cause.** Fixed rules, not AI, decide what went wrong. Every answer links to the clues behind it.
+4. **Look up guides.** It finds matching pages in a small set of troubleshooting guides.
+5. **Explain (optional).** An AI model adds a short explanation in plain words. It cannot change the cause or the advice, and its text is dropped if it cites a clue that does not exist.
+
+**Why not let AI decide?** In testing, a small AI model said a healthy app had run out of memory. Rules give the same answer every time and can be checked.
+
+### Words you will see
+
+| Word | Meaning |
+|---|---|
+| Container | A packaged app that is ready to run |
+| Pod | One running copy of an app, made of one or more containers |
+| Deployment | The setting that says how many copies should run |
+| Service | The address other apps use to reach it |
+| Node | A computer in the cluster |
+| Logs and events | What the app printed, and what Kubernetes recorded about it |
 
 ## What it can detect
 
@@ -54,14 +81,30 @@ If the evidence is unclear, it says so instead of guessing. It lists the possibl
 
 ## What I built
 
-- **Backend** (Python, FastAPI): collects evidence, runs the rules, and streams progress live. It has login tokens, rate limits, and timeouts.
-- **Frontend** (React): shows each step, the cause, the evidence, and commands to copy.
-- **Document search**: a simple offline search, or better AI embeddings served by NVIDIA Triton and stored in Qdrant.
-- **AI explanations**: optional, using a small open model (Qwen2.5-1.5B) served by llama.cpp on a CPU or vLLM on a GPU.
-- **USC CARC setup**: one Slurm job that runs everything on a CPU node.
-- **Kubernetes deployment**: read-only permissions, network rules, and setups for a local (kind) or GPU cluster.
-- **Test scenarios**: 14 intentionally broken or healthy apps used to check the answers.
-- **Automated checks**: GitHub Actions runs the backend, browser, real-cluster, and real AI model tests.
+- **The diagnosis engine:** collects the clues, applies the rules, and admits when the evidence is unclear.
+- **The web page:** shows each step live, then the cause, the proof, and commands to copy.
+- **Guide search:** a simple offline version and a more accurate AI-based version.
+- **AI explanations:** checked against the evidence before they are shown.
+- **Safety:** read-only access, a login token, rate limits, and time limits.
+- **Test scenarios:** 14 intentionally broken or healthy apps used to check the answers.
+- **Automated checks:** every change is tested in a browser, on a real Kubernetes cluster, and with a real AI model.
+- **Ways to run it:** on a laptop, in Docker, on Kubernetes, or on a university cluster (USC CARC).
+
+## Tech stack
+
+| Part | Technology | What it does here |
+|---|---|---|
+| Backend | Python, FastAPI, Pydantic, Uvicorn | Runs the diagnosis and sends live progress (Server-Sent Events) |
+| Web page | React 19, Vite, JavaScript | What you see and click |
+| Reading the cluster | Kubernetes, `kubectl` | Source of the status, events, and logs |
+| AI explanations | Qwen2.5-1.5B with llama.cpp (CPU) or vLLM (GPU) | Writes the plain-words explanation |
+| Guide search | Built-in offline search, or MiniLM with NVIDIA Triton and Qdrant | Finds the right troubleshooting guide |
+| Packaging | Docker, Docker Compose, nginx, Kustomize | Runs the app the same way everywhere |
+| University cluster | Slurm, Apptainer | Runs it on USC CARC without Docker |
+| Testing | pytest, Playwright, Ruff, kind, GitHub Actions | Checks the code, the page, and the answers |
+| Monitoring | Prometheus metrics, JSON logs | Shows how the service is doing |
+
+Only the backend and the web page are needed to try it. The rest is optional.
 
 ## Results
 

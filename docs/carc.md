@@ -2,7 +2,7 @@
 
 This runs the web page, the API, and a small AI model together in one Slurm job. It needs no GPU, no Docker, and no Kubernetes cluster: it uses demo mode, which replays recorded failures.
 
-You need a CARC account with a project allocation.
+You need a CARC account with a project allocation. Off campus, connect to the [USC VPN](https://www.carc.usc.edu/user-guides/quick-start-guides/anyconnect-vpn-setup) first.
 
 ## 1. Set up once
 
@@ -41,6 +41,7 @@ When the log says it is running, it prints three steps: an `ssh` command to run 
 
 | Problem | Fix |
 |---|---|
+| `Could not resolve hostname` or `Network is unreachable` | Connect to the USC VPN and try again |
 | `Invalid account or account/partition combination` | Add `--account=YOUR_PROJECT_ID` |
 | A module cannot be loaded | Find the current name with `module spider python` or `module spider apptainer`, then run `export CARC_MODULES="gcc/... python/... apptainer"` before setup and `sbatch` |
 | `Missing ... Run ./scripts/carc/setup.sh first` | Run setup again; it skips what is already done |
